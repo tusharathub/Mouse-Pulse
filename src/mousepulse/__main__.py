@@ -8,10 +8,12 @@ import sys
 from pathlib import Path
 
 from mousepulse.config import AppConfig, load_settings, save_settings
+from mousepulse.core.service import TrackingService
 from mousepulse.logging_setup import setup_logging, shutdown_logging
 from mousepulse.storage.database import DatabaseManager
 from mousepulse.storage.repository import StatsRepository
 from mousepulse.win32.dpi import enable_per_monitor_dpi_awareness
+from mousepulse.win32.mouse_hook import LowLevelMouseHookBackend
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -30,6 +32,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         action="store_true",
         help="Enable debug logging.",
     )
+    parser.add_argument(
+        "--no-autostart",
+        action="store_true",
+        help="Launch UI without automatically starting global mouse tracking.",
+    )
     return parser.parse_args(argv)
 
 
@@ -45,18 +52,28 @@ def main(argv: list[str] | None = None) -> int:
         config.log_dir,
         level=logging.DEBUG if args.debug else logging.INFO,
     )
+    tracking_service: TrackingService | None = None
     try:
         logger.info("Starting %s v%s", config.app_name, config.version)
 
         settings = load_settings(config.settings_path)
         if not config.settings_path.exists():
             save_settings(config.settings_path, settings)
+        if args.no_autostart:
+            settings.auto_start_tracking = False
 
         db_manager = DatabaseManager(config.db_path)
         repository = StatsRepository(db_manager)
         applied = repository.initialize()
         if applied:
             logger.info("Applied database migrations: %s", applied)
+
+        tracking_service = TrackingService(
+            backend=LowLevelMouseHookBackend(),
+            repository=repository,
+            flush_interval_seconds=config.flush_interval_seconds,
+            flush_event_threshold=config.flush_event_threshold,
+        )
 
         from mousepulse.ui.app import run_desktop_app
 
@@ -65,8 +82,11 @@ def main(argv: list[str] | None = None) -> int:
             settings=settings,
             repository=repository,
             dpi_mode=dpi_mode,
+            tracking_service=tracking_service,
         )
     finally:
+        if tracking_service is not None:
+            tracking_service.stop()
         shutdown_logging()
 
 

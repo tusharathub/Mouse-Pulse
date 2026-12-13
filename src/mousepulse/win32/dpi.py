@@ -48,3 +48,21 @@ def enable_per_monitor_dpi_awareness() -> str:
         logger.debug("SetProcessDpiAwareness unavailable: %s", exc)
 
     return "System Default"
+
+
+def set_thread_per_monitor_dpi_awareness() -> bool:
+    """Configure Per-Monitor V2 DPI awareness for the calling thread."""
+    if sys.platform != "win32":
+        return False
+    try:
+        user32 = ctypes.WinDLL("user32", use_last_error=True)
+        set_thread_ctx = getattr(user32, "SetThreadDpiAwarenessContext", None)
+        if set_thread_ctx is None:
+            return False
+        set_thread_ctx.argtypes = [ctypes.c_void_p]
+        set_thread_ctx.restype = ctypes.c_void_p
+        prev = set_thread_ctx(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2)
+        return bool(prev)
+    except OSError as exc:
+        logger.debug("SetThreadDpiAwarenessContext unavailable: %s", exc)
+        return False

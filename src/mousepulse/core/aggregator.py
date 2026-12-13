@@ -1,0 +1,172 @@
+"""In-memory event processing and batch metric aggregation."""
+
+from __future__ import annotations
+
+import threading
+from datetime import date, datetime
+
+from mousepulse.core.distance import DistanceCalculator
+from mousepulse.core.models import (
+    DailyDelta,
+    DailyStats,
+    HourlyDelta,
+    MetricsDelta,
+    MouseEventType,
+    RawMouseEvent,
+)
+
+
+class PendingMetricsBuffer:
+    """Thread-safe in-memory accumulator for daily and hourly metric increments."""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._delta = MetricsDelta()
+        self._pending_event_count = 0
+
+    @property
+    def pending_event_count(self) -> int:
+        with self._lock:
+            return self._pending_event_count
+
+    def record_event(
+        self,
+        event: RawMouseEvent,
+        distance_px: float,
+        event_dt: datetime,
+    ) -> None:
+        """Accumulate a single processed mouse event into daily and hourly buckets."""
+        day = event_dt.date()
+        hour = event_dt.hour
+        hour_key = (day, hour)
+
+        with self._lock:
+            daily = self._delta.daily.get(day)
+            if daily is None:
+                daily = DailyDelta()
+                self._delta.daily[day] = daily
+
+            hourly = self._delta.hourly.get(hour_key)
+            if hourly is None:
+                hourly = HourlyDelta()
+                self._delta.hourly[hour_key] = hourly
+
+            etype = event.event_type
+            if etype == MouseEventType.MOVE:
+                daily.distance_px += distance_px
+                daily.movement_event_count += 1
+                hourly.distance_px += distance_px
+            elif etype == MouseEventType.LEFT_DOWN:
+                daily.left_clicks += 1
+                hourly.click_count += 1
+            elif etype == MouseEventType.RIGHT_DOWN:
+                daily.right_clicks += 1
+                hourly.click_count += 1
+            elif etype == MouseEventType.MIDDLE_DOWN:
+                daily.middle_clicks += 1
+                hourly.click_count += 1
+            elif etype in (MouseEventType.WHEEL_V, MouseEventType.WHEEL_H):
+                daily.scroll_events += 1
+                daily.scroll_delta += abs(event.wheel_delta)
+                hourly.scroll_events += 1
+
+            self._pending_event_count += 1
+
+    def snapshot_daily_pending(self, day: date) -> DailyStats:
+        """Return a snapshot of un-flushed increments for ``day``."""
+        with self._lock:
+            d = self._delta.daily.get(day)
+            if d is None:
+                return DailyStats(date=day)
+            return DailyStats(
+                date=day,
+                total_distance_px=d.distance_px,
+                total_left_clicks=d.left_clicks,
+                total_right_clicks=d.right_clicks,
+                total_middle_clicks=d.middle_clicks,
+                total_scroll_events=d.scroll_events,
+                total_scroll_delta=d.scroll_delta,
+                active_time_seconds=d.active_time_seconds,
+                idle_time_seconds=d.idle_time_seconds,
+                movement_event_count=d.movement_event_count,
+            )
+
+    def drain_delta(self) -> MetricsDelta:
+        """Atomically swap out the pending batch for persistence and reset counters."""
+        with self._lock:
+            drained = self._delta
+            self._delta = MetricsDelta()
+            self._pending_event_count = 0
+            return drained
+
+    def restore_delta(self, delta: MetricsDelta) -> None:
+        """Merge a previously drained delta back into the buffer after a failed flush."""
+        if delta.is_empty():
+            return
+        with self._lock:
+            for day, d in delta.daily.items():
+                target = self._delta.daily.setdefault(day, DailyDelta())
+                target.distance_px += d.distance_px
+                target.left_clicks += d.left_clicks
+                target.right_clicks += d.right_clicks
+                target.middle_clicks += d.middle_clicks
+                target.scroll_events += d.scroll_events
+                target.scroll_delta += d.scroll_delta
+                target.active_time_seconds += d.active_time_seconds
+                target.idle_time_seconds += d.idle_time_seconds
+                target.movement_event_count += d.movement_event_count
+                self._pending_event_count += (
+                    d.movement_event_count
+                    + d.left_clicks
+                    + d.right_clicks
+                    + d.middle_clicks
+                    + d.scroll_events
+                )
+
+            for key, h in delta.hourly.items():
+                target_h = self._delta.hourly.setdefault(key, HourlyDelta())
+                target_h.distance_px += h.distance_px
+                target_h.click_count += h.click_count
+                target_h.scroll_events += h.scroll_events
+                target_h.active_time_seconds += h.active_time_seconds
+                target_h.idle_time_seconds += h.idle_time_seconds
+
+            for key, a in delta.app_usage.items():
+                target_a = self._delta.app_usage.setdefault(key, a)
+                if target_a is not a:
+                    target_a.foreground_duration_seconds += a.foreground_duration_seconds
+                    target_a.active_mouse_duration_seconds += a.active_mouse_duration_seconds
+                    target_a.distance_px += a.distance_px
+                    target_a.click_count += a.click_count
+
+
+class EventProcessor:
+    """Processes raw mouse events into pixel distances and buffered metric deltas."""
+
+    def __init__(
+        self,
+        distance_calculator: DistanceCalculator | None = None,
+        buffer: PendingMetricsBuffer | None = None,
+        *,
+        ignore_injected: bool = False,
+    ) -> None:
+        self.distance_calculator = distance_calculator or DistanceCalculator()
+        self.buffer = buffer or PendingMetricsBuffer()
+        self.ignore_injected = ignore_injected
+
+    def reset_anchor(self) -> None:
+        """Reset distance baseline on discontinuity boundaries."""
+        self.distance_calculator.reset_anchor()
+
+    def process_event(self, event: RawMouseEvent) -> float:
+        """Process a single mouse event and return the incremental distance in pixels."""
+        if self.ignore_injected and event.injected:
+            return 0.0
+
+        distance_px = 0.0
+        if event.event_type == MouseEventType.MOVE:
+            distance_px = self.distance_calculator.process_position(event.x, event.y)
+
+        event_dt = datetime.fromtimestamp(event.timestamp_ms / 1000.0)
+        self.buffer.record_event(event, distance_px, event_dt)
+        return distance_px

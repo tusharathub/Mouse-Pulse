@@ -1,28 +1,36 @@
-"""PySide6 main window shell for MousePulse."""
+"""PySide6 main window shell and live tracking controls for MousePulse."""
 
 from __future__ import annotations
 
+import logging
 from datetime import date
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QTimer
+from PySide6.QtGui import QCloseEvent
 from PySide6.QtWidgets import (
     QFrame,
+    QGridLayout,
     QHBoxLayout,
     QLabel,
     QListWidget,
     QListWidgetItem,
     QMainWindow,
+    QPushButton,
     QStackedWidget,
     QVBoxLayout,
     QWidget,
 )
 
 from mousepulse.config import AppConfig, UserSettings
+from mousepulse.core.models import DailyStats, TrackingState
+from mousepulse.core.service import TrackingService
 from mousepulse.storage.repository import StatsRepository
+
+logger = logging.getLogger("mousepulse.ui.main_window")
 
 
 class MainWindow(QMainWindow):
-    """Primary desktop window hosting navigation and analytics pages."""
+    """Primary desktop window hosting navigation, live tracking controls, and analytics pages."""
 
     def __init__(
         self,
@@ -30,19 +38,33 @@ class MainWindow(QMainWindow):
         settings: UserSettings,
         repository: StatsRepository,
         dpi_mode: str,
+        tracking_service: TrackingService | None = None,
     ) -> None:
         super().__init__()
         self._config = config
         self._settings = settings
         self._repository = repository
         self._dpi_mode = dpi_mode
+        self._tracking_service = tracking_service
 
         self.setWindowTitle(f"{config.app_name} v{config.version}")
-        self.resize(1080, 700)
-        self.setMinimumSize(860, 560)
+        self.resize(1080, 720)
+        self.setMinimumSize(880, 580)
 
         self._build_ui()
-        self._refresh_foundation_status()
+
+        self._refresh_timer = QTimer(self)
+        self._refresh_timer.setInterval(250)
+        self._refresh_timer.timeout.connect(self._refresh_dashboard)
+        self._refresh_timer.start()
+
+        if self._tracking_service is not None and self._settings.auto_start_tracking:
+            try:
+                self._tracking_service.start()
+            except Exception as exc:
+                logger.warning("Auto-start tracking failed: %s", exc)
+
+        self._refresh_dashboard()
 
     def _build_ui(self) -> None:
         root = QWidget(self)
@@ -53,7 +75,7 @@ class MainWindow(QMainWindow):
         # Left navigation rail
         sidebar = QFrame(root)
         sidebar.setObjectName("Sidebar")
-        sidebar.setFixedWidth(210)
+        sidebar.setFixedWidth(215)
         sidebar_layout = QVBoxLayout(sidebar)
         sidebar_layout.setContentsMargins(14, 18, 14, 18)
         sidebar_layout.setSpacing(12)
@@ -95,25 +117,31 @@ class MainWindow(QMainWindow):
         header.setObjectName("HeaderCard")
         header_layout = QHBoxLayout(header)
         header_layout.setContentsMargins(16, 12, 16, 12)
+        header_layout.setSpacing(10)
 
         self.header_title = QLabel("Dashboard", header)
         self.header_title.setObjectName("PageTitle")
         header_layout.addWidget(self.header_title)
         header_layout.addStretch(1)
 
-        self.tracking_pill = QLabel("Phase 1 Foundation Ready", header)
+        self.tracking_pill = QLabel("Stopped", header)
         self.tracking_pill.setObjectName("StatusPill")
         header_layout.addWidget(self.tracking_pill)
+
+        self.toggle_tracking_button = QPushButton("Start Tracking", header)
+        self.toggle_tracking_button.setObjectName("PrimaryButton")
+        self.toggle_tracking_button.clicked.connect(self._on_toggle_tracking)
+        header_layout.addWidget(self.toggle_tracking_button)
+
+        self.stop_tracking_button = QPushButton("Stop", header)
+        self.stop_tracking_button.setObjectName("SecondaryButton")
+        self.stop_tracking_button.clicked.connect(self._on_stop_tracking)
+        header_layout.addWidget(self.stop_tracking_button)
 
         content_layout.addWidget(header)
 
         self.pages = QStackedWidget(content_container)
-        self.dashboard_summary_label = QLabel("", self.pages)
-        self.dashboard_summary_label.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft)
-        self.dashboard_summary_label.setWordWrap(True)
-        self.dashboard_summary_label.setObjectName("InfoCard")
-
-        self.pages.addWidget(self.dashboard_summary_label)
+        self.pages.addWidget(self._build_dashboard_page())
         self.pages.addWidget(
             self._make_placeholder_page(
                 "Activity Charts",
@@ -152,6 +180,63 @@ class MainWindow(QMainWindow):
         self.nav_list.currentRowChanged.connect(self._on_nav_changed)
         self._apply_styles()
 
+    def _build_dashboard_page(self) -> QWidget:
+        page = QWidget(self.pages)
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(14)
+
+        kpi_grid = QGridLayout()
+        kpi_grid.setSpacing(12)
+
+        self.distance_value, self.distance_sub = self._make_kpi_card(
+            "Cursor Distance Today", "0.0 px", "Virtual desktop Euclidean pixels"
+        )
+        self.clicks_value, self.clicks_sub = self._make_kpi_card(
+            "Total Clicks Today", "0", "L: 0  •  R: 0  •  M: 0"
+        )
+        self.scroll_value, self.scroll_sub = self._make_kpi_card(
+            "Scroll Events Today", "0", "Total wheel delta: 0"
+        )
+        self.moves_value, self.moves_sub = self._make_kpi_card(
+            "Movement Events Today", "0", "Buffered & flushed atomically"
+        )
+
+        kpi_grid.addWidget(self.distance_value.parentWidget(), 0, 0)
+        kpi_grid.addWidget(self.clicks_value.parentWidget(), 0, 1)
+        kpi_grid.addWidget(self.scroll_value.parentWidget(), 1, 0)
+        kpi_grid.addWidget(self.moves_value.parentWidget(), 1, 1)
+
+        layout.addLayout(kpi_grid)
+
+        self.dashboard_summary_label = QLabel("", page)
+        self.dashboard_summary_label.setAlignment(
+            Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft
+        )
+        self.dashboard_summary_label.setWordWrap(True)
+        self.dashboard_summary_label.setObjectName("InfoCard")
+        layout.addWidget(self.dashboard_summary_label, stretch=1)
+        return page
+
+    def _make_kpi_card(self, title: str, value: str, subtitle: str) -> tuple[QLabel, QLabel]:
+        card = QFrame(self)
+        card.setObjectName("KpiCard")
+        card_layout = QVBoxLayout(card)
+        card_layout.setContentsMargins(16, 14, 16, 14)
+        card_layout.setSpacing(6)
+
+        title_lbl = QLabel(title, card)
+        title_lbl.setObjectName("KpiTitle")
+        value_lbl = QLabel(value, card)
+        value_lbl.setObjectName("KpiValue")
+        sub_lbl = QLabel(subtitle, card)
+        sub_lbl.setObjectName("KpiSubtitle")
+
+        card_layout.addWidget(title_lbl)
+        card_layout.addWidget(value_lbl)
+        card_layout.addWidget(sub_lbl)
+        return value_lbl, sub_lbl
+
     def _make_placeholder_page(self, title: str, description: str) -> QLabel:
         card = QLabel(f"{title}\n\n{description}", self.pages)
         card.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft)
@@ -166,29 +251,110 @@ class MainWindow(QMainWindow):
             if item is not None:
                 self.header_title.setText(item.text())
 
-    def _refresh_foundation_status(self) -> None:
+    def _on_toggle_tracking(self) -> None:
+        if self._tracking_service is None:
+            return
+        state = self._tracking_service.state
+        try:
+            if state == TrackingState.RUNNING:
+                self._tracking_service.pause()
+            elif state == TrackingState.PAUSED:
+                self._tracking_service.resume()
+            else:
+                self._tracking_service.start()
+        except Exception as exc:
+            logger.exception("Tracking state transition failed: %s", exc)
+        self._refresh_dashboard()
+
+    def _on_stop_tracking(self) -> None:
+        if self._tracking_service is None:
+            return
+        self._tracking_service.stop()
+        self._refresh_dashboard()
+
+    def _refresh_dashboard(self) -> None:
         healthy, db_msg = self._repository.check_health()
-        today_stats = self._repository.get_daily_summary(date.today())
+
+        if self._tracking_service is not None:
+            today_stats = self._tracking_service.get_live_daily_stats(date.today())
+            state = self._tracking_service.state
+            hook_healthy = self._tracking_service.is_backend_healthy()
+            last_error = self._tracking_service.last_error
+        else:
+            today_stats = self._repository.get_daily_summary(date.today())
+            state = TrackingState.STOPPED
+            hook_healthy = False
+            last_error = None
+
+        self._update_kpis(today_stats)
+        self._update_tracking_controls(state, hook_healthy, last_error)
+
+        hook_label = "Active (WH_MOUSE_LL)" if hook_healthy else "Inactive"
+        if last_error:
+            hook_label = f"Error: {last_error}"
 
         self.dashboard_summary_label.setText(
-            f"Today ({today_stats.date.isoformat()})\n\n"
-            f"• Cursor Distance: {today_stats.total_distance_px:,.1f} px\n"
-            f"• Total Clicks: {today_stats.total_clicks:,} "
-            f"(L: {today_stats.total_left_clicks:,} / R: {today_stats.total_right_clicks:,} / M: {today_stats.total_middle_clicks:,})\n"
-            f"• Scroll Events: {today_stats.total_scroll_events:,}\n"
-            f"• Active Mouse Time: {today_stats.active_time_seconds:.1f}s\n"
-            f"• Idle Time: {today_stats.idle_time_seconds:.1f}s\n\n"
-            f"System Diagnostics\n"
+            f"System & Engine Diagnostics ({today_stats.date.isoformat()})\n\n"
+            f"• Tracking State: {state.value.upper()}\n"
+            f"• Mouse Hook: {hook_label}\n"
             f"• Database: {db_msg}\n"
             f"• Storage Path: {self._config.db_path}\n"
             f"• DPI Awareness: {self._dpi_mode}\n"
-            f"• Idle Threshold: {self._settings.idle_threshold_seconds}s"
+            f"• Active / Idle Time: {today_stats.active_time_seconds:.1f}s / {today_stats.idle_time_seconds:.1f}s "
+            f"(Idle engine arrives in Phase 4)"
         )
 
         status_prefix = "DB OK" if healthy else "DB ERROR"
         self.statusBar().showMessage(
-            f"{status_prefix} | DPI: {self._dpi_mode} | {self._config.db_path}"
+            f"{status_prefix} | Tracking: {state.value.upper()} | DPI: {self._dpi_mode} | {self._config.db_path}"
         )
+
+    def _update_kpis(self, stats: DailyStats) -> None:
+        self.distance_value.setText(f"{stats.total_distance_px:,.1f} px")
+        self.clicks_value.setText(f"{stats.total_clicks:,}")
+        self.clicks_sub.setText(
+            f"L: {stats.total_left_clicks:,}  •  "
+            f"R: {stats.total_right_clicks:,}  •  "
+            f"M: {stats.total_middle_clicks:,}"
+        )
+        self.scroll_value.setText(f"{stats.total_scroll_events:,}")
+        self.scroll_sub.setText(f"Total wheel delta: {stats.total_scroll_delta:,}")
+        self.moves_value.setText(f"{stats.movement_event_count:,}")
+
+    def _update_tracking_controls(
+        self,
+        state: TrackingState,
+        hook_healthy: bool,
+        last_error: str | None,
+    ) -> None:
+        has_service = self._tracking_service is not None
+        self.toggle_tracking_button.setEnabled(has_service)
+        self.stop_tracking_button.setEnabled(has_service and state != TrackingState.STOPPED)
+
+        if last_error:
+            self.tracking_pill.setText("Error")
+            self.tracking_pill.setProperty("state", "error")
+        elif state == TrackingState.RUNNING:
+            self.tracking_pill.setText("Tracking Active" if hook_healthy else "Starting...")
+            self.tracking_pill.setProperty("state", "running")
+            self.toggle_tracking_button.setText("Pause Tracking")
+        elif state == TrackingState.PAUSED:
+            self.tracking_pill.setText("Paused")
+            self.tracking_pill.setProperty("state", "paused")
+            self.toggle_tracking_button.setText("Resume Tracking")
+        else:
+            self.tracking_pill.setText("Stopped")
+            self.tracking_pill.setProperty("state", "stopped")
+            self.toggle_tracking_button.setText("Start Tracking")
+
+        self.tracking_pill.style().unpolish(self.tracking_pill)
+        self.tracking_pill.style().polish(self.tracking_pill)
+
+    def closeEvent(self, event: QCloseEvent) -> None:
+        self._refresh_timer.stop()
+        if self._tracking_service is not None:
+            self._tracking_service.stop()
+        super().closeEvent(event)
 
     def _apply_styles(self) -> None:
         self.setStyleSheet(
@@ -251,12 +417,73 @@ class MainWindow(QMainWindow):
                 color: #f8fafc;
             }
             #StatusPill {
-                background-color: #1d4ed8;
-                color: #eff6ff;
+                background-color: #334155;
+                color: #f8fafc;
                 padding: 5px 12px;
                 border-radius: 12px;
                 font-size: 12px;
                 font-weight: 600;
+            }
+            #StatusPill[state="running"] {
+                background-color: #15803d;
+                color: #f0fdf4;
+            }
+            #StatusPill[state="paused"] {
+                background-color: #b45309;
+                color: #fffbeb;
+            }
+            #StatusPill[state="error"] {
+                background-color: #b91c1c;
+                color: #fef2f2;
+            }
+            #PrimaryButton {
+                background-color: #2563eb;
+                color: #ffffff;
+                border: none;
+                border-radius: 6px;
+                padding: 6px 14px;
+                font-weight: 600;
+            }
+            #PrimaryButton:hover {
+                background-color: #1d4ed8;
+            }
+            #PrimaryButton:disabled {
+                background-color: #334155;
+                color: #64748b;
+            }
+            #SecondaryButton {
+                background-color: #334155;
+                color: #e2e8f0;
+                border: 1px solid #475569;
+                border-radius: 6px;
+                padding: 6px 12px;
+                font-weight: 500;
+            }
+            #SecondaryButton:hover {
+                background-color: #475569;
+            }
+            #SecondaryButton:disabled {
+                color: #64748b;
+                border-color: #334155;
+            }
+            #KpiCard {
+                background-color: #1e293b;
+                border: 1px solid #334155;
+                border-radius: 10px;
+            }
+            #KpiTitle {
+                font-size: 12px;
+                font-weight: 600;
+                color: #94a3b8;
+            }
+            #KpiValue {
+                font-size: 26px;
+                font-weight: 700;
+                color: #f8fafc;
+            }
+            #KpiSubtitle {
+                font-size: 12px;
+                color: #94a3b8;
             }
             #InfoCard {
                 background-color: #1e293b;

@@ -1,5 +1,8 @@
 """Core domain package for MousePulse."""
 
+from mousepulse.core.aggregator import EventProcessor, PendingMetricsBuffer
+from mousepulse.core.distance import DistanceCalculator
+from mousepulse.core.interfaces import MouseInputBackend
 from mousepulse.core.models import (
     ActivityState,
     AppIdentity,
@@ -15,6 +18,7 @@ from mousepulse.core.models import (
     RawMouseEvent,
     TrackingState,
 )
+from mousepulse.core.service import TrackingService
 
 __all__ = [
     "ActivityState",
@@ -23,11 +27,16 @@ __all__ = [
     "AppUsageStats",
     "DailyDelta",
     "DailyStats",
+    "DistanceCalculator",
+    "EventProcessor",
     "HourlyDelta",
     "HourlyStats",
     "MetricsDelta",
     "MonitorInfo",
     "MouseEventType",
+    "MouseInputBackend",
+    "PendingMetricsBuffer",
     "RawMouseEvent",
+    "TrackingService",
     "TrackingState",
 ]
