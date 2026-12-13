@@ -10,7 +10,16 @@ import threading
 import pytest
 
 from mousepulse.win32.monitors import Win32MonitorProvider
-from mousepulse.win32.power_events import WM_DISPLAYCHANGE, Win32SystemEventMonitor
+from mousepulse.win32.power_events import (
+    PBT_APMRESUMESUSPEND,
+    PBT_APMSUSPEND,
+    WM_DISPLAYCHANGE,
+    WM_POWERBROADCAST,
+    WM_WTSSESSION_CHANGE,
+    WTS_SESSION_LOCK,
+    WTS_SESSION_UNLOCK,
+    Win32SystemEventMonitor,
+)
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="Windows-only monitor enumeration test")
@@ -43,3 +52,37 @@ def test_win32_system_event_monitor_dispatches_display_change() -> None:
         monitor.stop()
 
     assert monitor.is_running() is False
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows-only system event window test")
+def test_win32_system_event_monitor_dispatches_power_and_session_events() -> None:
+    events: list[str] = []
+    done = threading.Event()
+
+    def record(name: str) -> None:
+        events.append(name)
+        if len(events) >= 4:
+            done.set()
+
+    monitor = Win32SystemEventMonitor(
+        on_power_suspend=lambda: record("suspend"),
+        on_power_resume=lambda: record("resume"),
+        on_session_lock=lambda: record("lock"),
+        on_session_unlock=lambda: record("unlock"),
+    )
+    monitor.start()
+    try:
+        assert monitor._hwnd is not None
+        user32 = ctypes.WinDLL("user32", use_last_error=True)
+        user32.PostMessageW.argtypes = [wt.HWND, wt.UINT, wt.WPARAM, wt.LPARAM]
+        user32.PostMessageW.restype = wt.BOOL
+
+        user32.PostMessageW(monitor._hwnd, WM_POWERBROADCAST, PBT_APMSUSPEND, 0)
+        user32.PostMessageW(monitor._hwnd, WM_POWERBROADCAST, PBT_APMRESUMESUSPEND, 0)
+        user32.PostMessageW(monitor._hwnd, WM_WTSSESSION_CHANGE, WTS_SESSION_LOCK, 0)
+        user32.PostMessageW(monitor._hwnd, WM_WTSSESSION_CHANGE, WTS_SESSION_UNLOCK, 0)
+
+        assert done.wait(timeout=2.0) is True
+        assert events == ["suspend", "resume", "lock", "unlock"]
+    finally:
+        monitor.stop()

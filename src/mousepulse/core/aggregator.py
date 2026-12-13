@@ -5,11 +5,14 @@ from __future__ import annotations
 import threading
 from datetime import date, datetime
 
+from mousepulse.core.activity import ActivitySegment, ActivityStateMachine
 from mousepulse.core.distance import DistanceCalculator
 from mousepulse.core.models import (
+    ActivityState,
     DailyDelta,
     DailyStats,
     HourlyDelta,
+    HourlyStats,
     MetricsDelta,
     MouseEventType,
     RawMouseEvent,
@@ -28,6 +31,11 @@ class PendingMetricsBuffer:
     def pending_event_count(self) -> int:
         with self._lock:
             return self._pending_event_count
+
+    def has_pending_data(self) -> bool:
+        """Return True if any mouse events or active/idle time increments are buffered."""
+        with self._lock:
+            return not self._delta.is_empty()
 
     def record_event(
         self,
@@ -72,6 +80,28 @@ class PendingMetricsBuffer:
 
             self._pending_event_count += 1
 
+    def record_activity_segments(self, segments: list[ActivitySegment]) -> None:
+        """Accumulate active and idle time segments into daily and hourly buckets."""
+        if not segments:
+            return
+        with self._lock:
+            for seg in segments:
+                if seg.active_seconds <= 0.0 and seg.idle_seconds <= 0.0:
+                    continue
+                daily = self._delta.daily.get(seg.day)
+                if daily is None:
+                    daily = DailyDelta()
+                    self._delta.daily[seg.day] = daily
+                daily.active_time_seconds += seg.active_seconds
+                daily.idle_time_seconds += seg.idle_seconds
+
+                hourly = self._delta.hourly.get((seg.day, seg.hour))
+                if hourly is None:
+                    hourly = HourlyDelta()
+                    self._delta.hourly[(seg.day, seg.hour)] = hourly
+                hourly.active_time_seconds += seg.active_seconds
+                hourly.idle_time_seconds += seg.idle_seconds
+
     def snapshot_daily_pending(self, day: date) -> DailyStats:
         """Return a snapshot of un-flushed increments for ``day``."""
         with self._lock:
@@ -90,6 +120,24 @@ class PendingMetricsBuffer:
                 idle_time_seconds=d.idle_time_seconds,
                 movement_event_count=d.movement_event_count,
             )
+
+    def snapshot_hourly_pending(self, day: date) -> dict[int, HourlyStats]:
+        """Return un-flushed hourly increments keyed by hour (0..23) for ``day``."""
+        with self._lock:
+            result: dict[int, HourlyStats] = {}
+            for (bucket_day, hour), h in self._delta.hourly.items():
+                if bucket_day != day:
+                    continue
+                result[hour] = HourlyStats(
+                    date=day,
+                    hour=hour,
+                    distance_px=h.distance_px,
+                    click_count=h.click_count,
+                    scroll_events=h.scroll_events,
+                    active_time_seconds=h.active_time_seconds,
+                    idle_time_seconds=h.idle_time_seconds,
+                )
+            return result
 
     def drain_delta(self) -> MetricsDelta:
         """Atomically swap out the pending batch for persistence and reset counters."""
@@ -141,24 +189,61 @@ class PendingMetricsBuffer:
 
 
 class EventProcessor:
-    """Processes raw mouse events into pixel distances and buffered metric deltas."""
+    """Processes raw mouse events into pixel distances, activity states, and buffered deltas."""
 
     def __init__(
         self,
         distance_calculator: DistanceCalculator | None = None,
         buffer: PendingMetricsBuffer | None = None,
+        activity_machine: ActivityStateMachine | None = None,
         *,
         ignore_injected: bool = False,
     ) -> None:
         self.distance_calculator = distance_calculator or DistanceCalculator()
         self.buffer = buffer or PendingMetricsBuffer()
+        self.activity_machine = activity_machine or ActivityStateMachine()
         self.ignore_injected = ignore_injected
         self._distance_lock = threading.Lock()
+        self._activity_lock = threading.Lock()
+
+    @property
+    def activity_state(self) -> ActivityState:
+        with self._activity_lock:
+            return self.activity_machine.state
+
+    def set_idle_threshold(self, seconds: float) -> None:
+        with self._activity_lock:
+            self.activity_machine.set_idle_threshold(seconds)
 
     def reset_anchor(self) -> None:
         """Reset distance baseline on discontinuity boundaries."""
         with self._distance_lock:
             self.distance_calculator.reset_anchor()
+
+    def start_activity(self, now_ts: float) -> None:
+        with self._activity_lock:
+            segments = self.activity_machine.start_tracking(now_ts)
+        self.buffer.record_activity_segments(segments)
+
+    def pause_activity(self, now_ts: float) -> None:
+        with self._activity_lock:
+            segments = self.activity_machine.pause_tracking(now_ts)
+        self.buffer.record_activity_segments(segments)
+
+    def suspend_activity(self, now_ts: float, reason: str = "system") -> None:
+        with self._activity_lock:
+            segments = self.activity_machine.suspend(now_ts, reason=reason)
+        self.buffer.record_activity_segments(segments)
+
+    def resume_activity(self, now_ts: float, reason: str = "system") -> None:
+        with self._activity_lock:
+            segments = self.activity_machine.resume_from_suspend(now_ts, reason=reason)
+        self.buffer.record_activity_segments(segments)
+
+    def tick_activity(self, now_ts: float) -> None:
+        with self._activity_lock:
+            segments = self.activity_machine.advance_to(now_ts)
+        self.buffer.record_activity_segments(segments)
 
     def process_event(self, event: RawMouseEvent) -> float:
         """Process a single mouse event and return the incremental distance in pixels."""
@@ -170,6 +255,11 @@ class EventProcessor:
             with self._distance_lock:
                 distance_px = self.distance_calculator.process_position(event.x, event.y)
 
-        event_dt = datetime.fromtimestamp(event.timestamp_ms / 1000.0)
+        event_ts = event.timestamp_ms / 1000.0
+        with self._activity_lock:
+            segments = self.activity_machine.record_activity(event_ts)
+
+        event_dt = datetime.fromtimestamp(event_ts)
         self.buffer.record_event(event, distance_px, event_dt)
+        self.buffer.record_activity_segments(segments)
         return distance_px

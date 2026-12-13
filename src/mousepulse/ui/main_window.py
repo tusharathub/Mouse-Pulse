@@ -22,11 +22,23 @@ from PySide6.QtWidgets import (
 )
 
 from mousepulse.config import AppConfig, UserSettings
-from mousepulse.core.models import DailyStats, TrackingState
+from mousepulse.core.models import ActivityState, DailyStats, TrackingState
 from mousepulse.core.service import TrackingService
 from mousepulse.storage.repository import StatsRepository
 
 logger = logging.getLogger("mousepulse.ui.main_window")
+
+
+def format_duration(seconds: float) -> str:
+    """Format seconds into a compact human-readable duration string."""
+    total = max(0, int(round(seconds)))
+    hours, rem = divmod(total, 3600)
+    minutes, secs = divmod(rem, 60)
+    if hours > 0:
+        return f"{hours}h {minutes}m {secs}s"
+    if minutes > 0:
+        return f"{minutes}m {secs}s"
+    return f"{secs}s"
 
 
 class MainWindow(QMainWindow):
@@ -201,11 +213,23 @@ class MainWindow(QMainWindow):
         self.moves_value, self.moves_sub = self._make_kpi_card(
             "Movement Events Today", "0", "Buffered & flushed atomically"
         )
+        self.active_time_value, self.active_time_sub = self._make_kpi_card(
+            "Mouse-Active Time Today",
+            "0s",
+            f"State: PAUSED (threshold {self._settings.idle_threshold_seconds}s)",
+        )
+        self.idle_time_value, self.idle_time_sub = self._make_kpi_card(
+            "Idle Time Today",
+            "0s",
+            "Excludes paused, sleep & locked time",
+        )
 
         kpi_grid.addWidget(self.distance_value.parentWidget(), 0, 0)
         kpi_grid.addWidget(self.clicks_value.parentWidget(), 0, 1)
         kpi_grid.addWidget(self.scroll_value.parentWidget(), 1, 0)
         kpi_grid.addWidget(self.moves_value.parentWidget(), 1, 1)
+        kpi_grid.addWidget(self.active_time_value.parentWidget(), 2, 0)
+        kpi_grid.addWidget(self.idle_time_value.parentWidget(), 2, 1)
 
         layout.addLayout(kpi_grid)
 
@@ -278,6 +302,7 @@ class MainWindow(QMainWindow):
         if self._tracking_service is not None:
             today_stats = self._tracking_service.get_live_daily_stats(date.today())
             state = self._tracking_service.state
+            activity_state = self._tracking_service.activity_state
             hook_healthy = self._tracking_service.is_backend_healthy()
             last_error = self._tracking_service.last_error
             monitors = self._tracking_service.get_monitors()
@@ -285,12 +310,13 @@ class MainWindow(QMainWindow):
         else:
             today_stats = self._repository.get_daily_summary(date.today())
             state = TrackingState.STOPPED
+            activity_state = ActivityState.PAUSED
             hook_healthy = False
             last_error = None
             monitors = []
             bounds = None
 
-        self._update_kpis(today_stats)
+        self._update_kpis(today_stats, activity_state)
         self._update_tracking_controls(state, hook_healthy, last_error)
 
         hook_label = "Active (WH_MOUSE_LL)" if hook_healthy else "Inactive"
@@ -314,23 +340,24 @@ class MainWindow(QMainWindow):
 
         self.dashboard_summary_label.setText(
             f"System & Engine Diagnostics ({today_stats.date.isoformat()})\n\n"
-            f"• Tracking State: {state.value.upper()}\n"
+            f"• Tracking State: {state.value.upper()} ({activity_state.value.upper()})\n"
             f"• Mouse Hook: {hook_label}\n"
             f"• Database: {db_msg}\n"
             f"• Storage Path: {self._config.db_path}\n"
             f"• DPI Awareness: {self._dpi_mode}\n"
             f"• Displays: {monitors_text}\n"
-            f"• Active / Idle Time: {today_stats.active_time_seconds:.1f}s / {today_stats.idle_time_seconds:.1f}s "
-            f"(Idle engine arrives in Phase 4)"
+            f"• Idle Threshold: {self._settings.idle_threshold_seconds}s "
+            f"(Mouse-active time reflects pointer/click/scroll input, not human productivity)"
         )
 
         status_prefix = "DB OK" if healthy else "DB ERROR"
         display_count = len(monitors)
         self.statusBar().showMessage(
-            f"{status_prefix} | Tracking: {state.value.upper()} | Displays: {display_count} | DPI: {self._dpi_mode}"
+            f"{status_prefix} | Tracking: {state.value.upper()} ({activity_state.value.upper()}) "
+            f"| Displays: {display_count} | DPI: {self._dpi_mode}"
         )
 
-    def _update_kpis(self, stats: DailyStats) -> None:
+    def _update_kpis(self, stats: DailyStats, activity_state: ActivityState) -> None:
         self.distance_value.setText(f"{stats.total_distance_px:,.1f} px")
         self.clicks_value.setText(f"{stats.total_clicks:,}")
         self.clicks_sub.setText(
@@ -341,6 +368,11 @@ class MainWindow(QMainWindow):
         self.scroll_value.setText(f"{stats.total_scroll_events:,}")
         self.scroll_sub.setText(f"Total wheel delta: {stats.total_scroll_delta:,}")
         self.moves_value.setText(f"{stats.movement_event_count:,}")
+        self.active_time_value.setText(format_duration(stats.active_time_seconds))
+        self.active_time_sub.setText(
+            f"State: {activity_state.value.upper()} (threshold {self._settings.idle_threshold_seconds}s)"
+        )
+        self.idle_time_value.setText(format_duration(stats.idle_time_seconds))
 
     def _update_tracking_controls(
         self,

@@ -81,11 +81,16 @@ def main(argv: list[str] | None = None) -> int:
             backend=LowLevelMouseHookBackend(),
             repository=repository,
             monitor_manager=monitor_manager,
+            idle_threshold_seconds=settings.idle_threshold_seconds,
             flush_interval_seconds=config.flush_interval_seconds,
             flush_event_threshold=config.flush_event_threshold,
         )
         system_event_monitor = Win32SystemEventMonitor(
             on_display_change=tracking_service.handle_display_change,
+            on_power_suspend=tracking_service.handle_power_suspend,
+            on_power_resume=tracking_service.handle_power_resume,
+            on_session_lock=tracking_service.handle_session_lock,
+            on_session_unlock=tracking_service.handle_session_unlock,
         )
         tracking_service.attach_system_event_monitor(system_event_monitor)
 

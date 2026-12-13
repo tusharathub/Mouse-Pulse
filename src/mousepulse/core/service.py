@@ -5,12 +5,21 @@ from __future__ import annotations
 import logging
 import threading
 import time
+from collections.abc import Callable
 from datetime import date
 from queue import Empty, SimpleQueue
 
+from mousepulse.core.activity import ActivityStateMachine
 from mousepulse.core.aggregator import EventProcessor
 from mousepulse.core.interfaces import MouseInputBackend, SystemEventMonitor
-from mousepulse.core.models import DailyStats, MonitorInfo, RawMouseEvent, TrackingState
+from mousepulse.core.models import (
+    ActivityState,
+    DailyStats,
+    HourlyStats,
+    MonitorInfo,
+    RawMouseEvent,
+    TrackingState,
+)
 from mousepulse.core.monitors import (
     MonitorManager,
     VirtualDesktopBounds,
@@ -32,14 +41,22 @@ class TrackingService:
         *,
         monitor_manager: MonitorManager | None = None,
         system_event_monitor: SystemEventMonitor | None = None,
+        idle_threshold_seconds: float = 60.0,
+        wall_clock: Callable[[], float] | None = None,
         flush_interval_seconds: float = 10.0,
         flush_event_threshold: int = 500,
     ) -> None:
         self._backend = backend
         self._repository = repository
-        self._processor = processor or EventProcessor()
+        if processor is not None:
+            self._processor = processor
+        else:
+            self._processor = EventProcessor(
+                activity_machine=ActivityStateMachine(idle_threshold_seconds=idle_threshold_seconds)
+            )
         self._monitor_manager = monitor_manager
         self._system_event_monitor = system_event_monitor
+        self._wall_clock = wall_clock or time.time
         self._flush_interval = max(0.5, float(flush_interval_seconds))
         self._flush_event_threshold = max(1, int(flush_event_threshold))
 
@@ -57,6 +74,14 @@ class TrackingService:
     def state(self) -> TrackingState:
         with self._state_lock:
             return self._state
+
+    @property
+    def activity_state(self) -> ActivityState:
+        return self._processor.activity_state
+
+    def set_idle_threshold(self, seconds: float) -> None:
+        """Update the idle detection threshold in seconds."""
+        self._processor.set_idle_threshold(seconds)
 
     @property
     def last_error(self) -> str | None:
@@ -119,6 +144,7 @@ class TrackingService:
                 logger.exception("Failed to start mouse input backend")
                 raise
 
+            self._processor.start_activity(self._wall_clock())
             self._worker_thread = threading.Thread(
                 target=self._worker_loop,
                 name="MousePulse-Processor",
@@ -137,6 +163,7 @@ class TrackingService:
 
         self._backend.stop()
         self._drain_queue_into_processor()
+        self._processor.pause_activity(self._wall_clock())
         self._processor.reset_anchor()
         self.flush_now()
         logger.info("Tracking paused")
@@ -157,6 +184,7 @@ class TrackingService:
                 logger.exception("Failed to resume mouse input backend")
                 raise
 
+            self._processor.start_activity(self._wall_clock())
             self._state = TrackingState.RUNNING
             logger.info("Tracking resumed")
 
@@ -177,6 +205,7 @@ class TrackingService:
             worker.join(timeout=3.0)
 
         self._drain_queue_into_processor()
+        self._processor.pause_activity(self._wall_clock())
         self._processor.reset_anchor()
         self.flush_now()
         logger.info("Tracking stopped")
@@ -198,6 +227,45 @@ class TrackingService:
                 )
             except Exception:
                 logger.exception("Failed to refresh monitor topology after display change")
+
+    def handle_power_suspend(self) -> None:
+        """Suspend activity accounting, reset anchor, and flush before system sleep."""
+        self._processor.suspend_activity(self._wall_clock(), reason="sleep")
+        self._processor.reset_anchor()
+        self.flush_now()
+        logger.info("System power suspend handled")
+
+    def handle_power_resume(self) -> None:
+        """Resume activity accounting after sleep and recover the input hook if needed."""
+        self._processor.reset_anchor()
+        self._clear_queue()
+        self._processor.resume_activity(self._wall_clock(), reason="sleep")
+        self._ensure_backend_running_if_active()
+        logger.info("System power resume handled")
+
+    def handle_session_lock(self) -> None:
+        """Suspend activity accounting and flush when workstation is locked."""
+        self._processor.suspend_activity(self._wall_clock(), reason="lock")
+        self._processor.reset_anchor()
+        self.flush_now()
+        logger.info("Workstation lock handled")
+
+    def handle_session_unlock(self) -> None:
+        """Resume activity accounting with a fresh coordinate anchor after unlock."""
+        self._processor.reset_anchor()
+        self._clear_queue()
+        self._processor.resume_activity(self._wall_clock(), reason="lock")
+        self._ensure_backend_running_if_active()
+        logger.info("Workstation unlock handled")
+
+    def _ensure_backend_running_if_active(self) -> None:
+        if self.state == TrackingState.RUNNING and not self._backend.is_healthy():
+            try:
+                self._backend.stop()
+                self._backend.start(self._event_queue)
+            except Exception as exc:
+                self._last_error = str(exc)
+                logger.exception("Failed to restart mouse backend after system resume")
 
     def flush_now(self) -> None:
         """Persist all buffered metric deltas atomically to SQLite."""
@@ -233,11 +301,40 @@ class TrackingService:
             movement_event_count=persisted.movement_event_count + pending.movement_event_count,
         )
 
+    def get_live_hourly_stats(self, day: date | None = None) -> list[HourlyStats]:
+        """Return persisted + un-flushed hourly stats for ``day`` ordered by hour."""
+        target_day = day or date.today()
+        with self._flush_lock:
+            persisted = {h.hour: h for h in self._repository.get_hourly_stats(target_day)}
+            pending = self._processor.buffer.snapshot_hourly_pending(target_day)
+
+        hours = sorted(set(persisted.keys()) | set(pending.keys()))
+        merged: list[HourlyStats] = []
+        for hr in hours:
+            p = persisted.get(hr)
+            q = pending.get(hr)
+            merged.append(
+                HourlyStats(
+                    date=target_day,
+                    hour=hr,
+                    distance_px=(p.distance_px if p else 0.0) + (q.distance_px if q else 0.0),
+                    click_count=(p.click_count if p else 0) + (q.click_count if q else 0),
+                    scroll_events=(p.scroll_events if p else 0) + (q.scroll_events if q else 0),
+                    active_time_seconds=(p.active_time_seconds if p else 0.0)
+                    + (q.active_time_seconds if q else 0.0),
+                    idle_time_seconds=(p.idle_time_seconds if p else 0.0)
+                    + (q.idle_time_seconds if q else 0.0),
+                )
+            )
+        return merged
+
     def _worker_loop(self) -> None:
         while not self._stop_worker.is_set():
             try:
                 first = self._event_queue.get(timeout=0.1)
             except Empty:
+                if self.state == TrackingState.RUNNING:
+                    self._processor.tick_activity(self._wall_clock())
                 self._maybe_flush()
                 continue
 
@@ -254,12 +351,15 @@ class TrackingService:
                     self._processor.process_event(nxt)
                 processed += 1
 
+            if self.state == TrackingState.RUNNING:
+                self._processor.tick_activity(self._wall_clock())
             self._maybe_flush()
 
     def _maybe_flush(self) -> None:
         pending = self._processor.buffer.pending_event_count
+        has_data = self._processor.buffer.has_pending_data()
         elapsed = time.monotonic() - self._last_flush_mono
-        if pending >= self._flush_event_threshold or (pending > 0 and elapsed >= self._flush_interval):
+        if pending >= self._flush_event_threshold or (has_data and elapsed >= self._flush_interval):
             self.flush_now()
 
     def _drain_queue_into_processor(self) -> None:

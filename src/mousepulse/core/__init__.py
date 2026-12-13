@@ -1,5 +1,10 @@
 """Core domain package for MousePulse."""
 
+from mousepulse.core.activity import (
+    ActivitySegment,
+    ActivityStateMachine,
+    split_interval_by_hour,
+)
 from mousepulse.core.aggregator import EventProcessor, PendingMetricsBuffer
 from mousepulse.core.distance import DistanceCalculator
 from mousepulse.core.interfaces import (
@@ -31,7 +36,9 @@ from mousepulse.core.monitors import (
 from mousepulse.core.service import TrackingService
 
 __all__ = [
+    "ActivitySegment",
     "ActivityState",
+    "ActivityStateMachine",
     "AppIdentity",
     "AppUsageDelta",
     "AppUsageStats",
@@ -54,5 +61,6 @@ __all__ = [
     "TrackingState",
     "VirtualDesktopBounds",
     "compute_virtual_bounds",
+    "split_interval_by_hour",
     "topology_signature",
 ]
