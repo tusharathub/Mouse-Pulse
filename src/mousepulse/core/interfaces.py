@@ -5,7 +5,7 @@ from __future__ import annotations
 from queue import SimpleQueue
 from typing import Protocol
 
-from mousepulse.core.models import RawMouseEvent
+from mousepulse.core.models import MonitorInfo, RawMouseEvent
 
 
 class MouseInputBackend(Protocol):
@@ -19,3 +19,23 @@ class MouseInputBackend(Protocol):
 
     def is_healthy(self) -> bool:
         """Return True if the capture backend is running normally."""
+
+
+class MonitorProvider(Protocol):
+    """Protocol implemented by OS-specific display topology providers."""
+
+    def get_monitors(self) -> list[MonitorInfo]:
+        """Enumerate currently connected monitors in virtual-desktop pixel space."""
+
+
+class SystemEventMonitor(Protocol):
+    """Protocol for listening to OS display, power, and session state notifications."""
+
+    def start(self) -> None:
+        """Begin listening for OS broadcast/session notifications."""
+
+    def stop(self) -> None:
+        """Stop listening and release OS window/handle resources."""
+
+    def is_running(self) -> bool:
+        """Return True when the event listener is active."""

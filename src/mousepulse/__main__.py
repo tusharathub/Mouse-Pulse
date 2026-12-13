@@ -8,12 +8,15 @@ import sys
 from pathlib import Path
 
 from mousepulse.config import AppConfig, load_settings, save_settings
+from mousepulse.core.monitors import MonitorManager
 from mousepulse.core.service import TrackingService
 from mousepulse.logging_setup import setup_logging, shutdown_logging
 from mousepulse.storage.database import DatabaseManager
 from mousepulse.storage.repository import StatsRepository
 from mousepulse.win32.dpi import enable_per_monitor_dpi_awareness
+from mousepulse.win32.monitors import Win32MonitorProvider
 from mousepulse.win32.mouse_hook import LowLevelMouseHookBackend
+from mousepulse.win32.power_events import Win32SystemEventMonitor
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -68,12 +71,23 @@ def main(argv: list[str] | None = None) -> int:
         if applied:
             logger.info("Applied database migrations: %s", applied)
 
+        monitor_manager = MonitorManager(
+            provider=Win32MonitorProvider(),
+            repository=repository,
+        )
+        monitor_manager.refresh()
+
         tracking_service = TrackingService(
             backend=LowLevelMouseHookBackend(),
             repository=repository,
+            monitor_manager=monitor_manager,
             flush_interval_seconds=config.flush_interval_seconds,
             flush_event_threshold=config.flush_event_threshold,
         )
+        system_event_monitor = Win32SystemEventMonitor(
+            on_display_change=tracking_service.handle_display_change,
+        )
+        tracking_service.attach_system_event_monitor(system_event_monitor)
 
         from mousepulse.ui.app import run_desktop_app
 

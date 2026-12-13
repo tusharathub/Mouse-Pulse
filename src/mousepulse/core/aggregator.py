@@ -153,10 +153,12 @@ class EventProcessor:
         self.distance_calculator = distance_calculator or DistanceCalculator()
         self.buffer = buffer or PendingMetricsBuffer()
         self.ignore_injected = ignore_injected
+        self._distance_lock = threading.Lock()
 
     def reset_anchor(self) -> None:
         """Reset distance baseline on discontinuity boundaries."""
-        self.distance_calculator.reset_anchor()
+        with self._distance_lock:
+            self.distance_calculator.reset_anchor()
 
     def process_event(self, event: RawMouseEvent) -> float:
         """Process a single mouse event and return the incremental distance in pixels."""
@@ -165,7 +167,8 @@ class EventProcessor:
 
         distance_px = 0.0
         if event.event_type == MouseEventType.MOVE:
-            distance_px = self.distance_calculator.process_position(event.x, event.y)
+            with self._distance_lock:
+                distance_px = self.distance_calculator.process_position(event.x, event.y)
 
         event_dt = datetime.fromtimestamp(event.timestamp_ms / 1000.0)
         self.buffer.record_event(event, distance_px, event_dt)

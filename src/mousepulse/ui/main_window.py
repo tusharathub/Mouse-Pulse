@@ -280,11 +280,15 @@ class MainWindow(QMainWindow):
             state = self._tracking_service.state
             hook_healthy = self._tracking_service.is_backend_healthy()
             last_error = self._tracking_service.last_error
+            monitors = self._tracking_service.get_monitors()
+            bounds = self._tracking_service.get_virtual_bounds()
         else:
             today_stats = self._repository.get_daily_summary(date.today())
             state = TrackingState.STOPPED
             hook_healthy = False
             last_error = None
+            monitors = []
+            bounds = None
 
         self._update_kpis(today_stats)
         self._update_tracking_controls(state, hook_healthy, last_error)
@@ -293,6 +297,21 @@ class MainWindow(QMainWindow):
         if last_error:
             hook_label = f"Error: {last_error}"
 
+        if monitors and bounds is not None:
+            monitor_lines = [
+                f"  - {m.identifier}{' [Primary]' if m.primary_monitor else ''}: "
+                f"{m.resolution_width}x{m.resolution_height} @ ({m.monitor_position_x}, {m.monitor_position_y})"
+                f"{f' • {m.scale_percent}%' if m.scale_percent is not None else ''}"
+                for m in monitors
+            ]
+            monitors_text = (
+                f"{bounds.monitor_count} display(s), Virtual Desktop "
+                f"{bounds.width}x{bounds.height} from ({bounds.left}, {bounds.top}) to ({bounds.right}, {bounds.bottom})\n"
+                + "\n".join(monitor_lines)
+            )
+        else:
+            monitors_text = "No monitor topology detected"
+
         self.dashboard_summary_label.setText(
             f"System & Engine Diagnostics ({today_stats.date.isoformat()})\n\n"
             f"• Tracking State: {state.value.upper()}\n"
@@ -300,13 +319,15 @@ class MainWindow(QMainWindow):
             f"• Database: {db_msg}\n"
             f"• Storage Path: {self._config.db_path}\n"
             f"• DPI Awareness: {self._dpi_mode}\n"
+            f"• Displays: {monitors_text}\n"
             f"• Active / Idle Time: {today_stats.active_time_seconds:.1f}s / {today_stats.idle_time_seconds:.1f}s "
             f"(Idle engine arrives in Phase 4)"
         )
 
         status_prefix = "DB OK" if healthy else "DB ERROR"
+        display_count = len(monitors)
         self.statusBar().showMessage(
-            f"{status_prefix} | Tracking: {state.value.upper()} | DPI: {self._dpi_mode} | {self._config.db_path}"
+            f"{status_prefix} | Tracking: {state.value.upper()} | Displays: {display_count} | DPI: {self._dpi_mode}"
         )
 
     def _update_kpis(self, stats: DailyStats) -> None:
