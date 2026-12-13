@@ -8,21 +8,25 @@ from datetime import date
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QCloseEvent
 from PySide6.QtWidgets import (
+    QAbstractItemView,
     QFrame,
     QGridLayout,
     QHBoxLayout,
+    QHeaderView,
     QLabel,
     QListWidget,
     QListWidgetItem,
     QMainWindow,
     QPushButton,
     QStackedWidget,
+    QTableWidget,
+    QTableWidgetItem,
     QVBoxLayout,
     QWidget,
 )
 
 from mousepulse.config import AppConfig, UserSettings
-from mousepulse.core.models import ActivityState, DailyStats, TrackingState
+from mousepulse.core.models import ActivityState, AppUsageStats, DailyStats, TrackingState
 from mousepulse.core.service import TrackingService
 from mousepulse.storage.repository import StatsRepository
 
@@ -160,12 +164,7 @@ class MainWindow(QMainWindow):
                 "Hourly cursor distance, click volume, and daily movement trends will appear here in Phase 6.",
             )
         )
-        self.pages.addWidget(
-            self._make_placeholder_page(
-                "Application Analytics",
-                "Foreground application duration and mouse-active breakdowns will appear here in Phase 5–6.",
-            )
-        )
+        self.pages.addWidget(self._build_applications_page())
         self.pages.addWidget(
             self._make_placeholder_page(
                 "History",
@@ -223,6 +222,16 @@ class MainWindow(QMainWindow):
             "0s",
             "Excludes paused, sleep & locked time",
         )
+        self.top_app_value, self.top_app_sub = self._make_kpi_card(
+            "Most-Used App Today",
+            "—",
+            "Foreground: 0s  •  Mouse-active: 0s",
+        )
+        self.current_app_value, self.current_app_sub = self._make_kpi_card(
+            "Foreground Application",
+            "—",
+            "Privacy-safe process tracking (no titles)",
+        )
 
         kpi_grid.addWidget(self.distance_value.parentWidget(), 0, 0)
         kpi_grid.addWidget(self.clicks_value.parentWidget(), 0, 1)
@@ -230,6 +239,8 @@ class MainWindow(QMainWindow):
         kpi_grid.addWidget(self.moves_value.parentWidget(), 1, 1)
         kpi_grid.addWidget(self.active_time_value.parentWidget(), 2, 0)
         kpi_grid.addWidget(self.idle_time_value.parentWidget(), 2, 1)
+        kpi_grid.addWidget(self.top_app_value.parentWidget(), 3, 0)
+        kpi_grid.addWidget(self.current_app_value.parentWidget(), 3, 1)
 
         layout.addLayout(kpi_grid)
 
@@ -240,6 +251,43 @@ class MainWindow(QMainWindow):
         self.dashboard_summary_label.setWordWrap(True)
         self.dashboard_summary_label.setObjectName("InfoCard")
         layout.addWidget(self.dashboard_summary_label, stretch=1)
+        return page
+
+    def _build_applications_page(self) -> QWidget:
+        page = QWidget(self.pages)
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(12)
+
+        note = QLabel(
+            "Today's Application Usage (foreground time vs. mouse-active time — window titles and contents are never recorded)",
+            page,
+        )
+        note.setObjectName("KpiSubtitle")
+        note.setWordWrap(True)
+        layout.addWidget(note)
+
+        self.apps_table = QTableWidget(0, 6, page)
+        self.apps_table.setObjectName("AppsTable")
+        self.apps_table.setHorizontalHeaderLabels(
+            [
+                "Application",
+                "Executable",
+                "Foreground Time",
+                "Mouse-Active Time",
+                "Cursor Distance (px)",
+                "Clicks",
+            ]
+        )
+        self.apps_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.apps_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self.apps_table.verticalHeader().setVisible(False)
+        header = self.apps_table.horizontalHeader()
+        header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        for col in range(1, 6):
+            header.setSectionResizeMode(col, QHeaderView.ResizeMode.ResizeToContents)
+
+        layout.addWidget(self.apps_table, stretch=1)
         return page
 
     def _make_kpi_card(self, title: str, value: str, subtitle: str) -> tuple[QLabel, QLabel]:
@@ -299,8 +347,11 @@ class MainWindow(QMainWindow):
     def _refresh_dashboard(self) -> None:
         healthy, db_msg = self._repository.check_health()
 
+        today = date.today()
         if self._tracking_service is not None:
-            today_stats = self._tracking_service.get_live_daily_stats(date.today())
+            today_stats = self._tracking_service.get_live_daily_stats(today)
+            app_usage = self._tracking_service.get_live_application_usage(today, today)
+            current_app = self._tracking_service.get_current_foreground_app()
             state = self._tracking_service.state
             activity_state = self._tracking_service.activity_state
             hook_healthy = self._tracking_service.is_backend_healthy()
@@ -308,7 +359,9 @@ class MainWindow(QMainWindow):
             monitors = self._tracking_service.get_monitors()
             bounds = self._tracking_service.get_virtual_bounds()
         else:
-            today_stats = self._repository.get_daily_summary(date.today())
+            today_stats = self._repository.get_daily_summary(today)
+            app_usage = self._repository.get_application_usage(today, today)
+            current_app = None
             state = TrackingState.STOPPED
             activity_state = ActivityState.PAUSED
             hook_healthy = False
@@ -316,7 +369,8 @@ class MainWindow(QMainWindow):
             monitors = []
             bounds = None
 
-        self._update_kpis(today_stats, activity_state)
+        self._update_kpis(today_stats, activity_state, app_usage, current_app)
+        self._update_applications_table(app_usage)
         self._update_tracking_controls(state, hook_healthy, last_error)
 
         hook_label = "Active (WH_MOUSE_LL)" if hook_healthy else "Inactive"
@@ -357,7 +411,13 @@ class MainWindow(QMainWindow):
             f"| Displays: {display_count} | DPI: {self._dpi_mode}"
         )
 
-    def _update_kpis(self, stats: DailyStats, activity_state: ActivityState) -> None:
+    def _update_kpis(
+        self,
+        stats: DailyStats,
+        activity_state: ActivityState,
+        app_usage: list[AppUsageStats],
+        current_app: object | None,
+    ) -> None:
         self.distance_value.setText(f"{stats.total_distance_px:,.1f} px")
         self.clicks_value.setText(f"{stats.total_clicks:,}")
         self.clicks_sub.setText(
@@ -373,6 +433,42 @@ class MainWindow(QMainWindow):
             f"State: {activity_state.value.upper()} (threshold {self._settings.idle_threshold_seconds}s)"
         )
         self.idle_time_value.setText(format_duration(stats.idle_time_seconds))
+
+        if app_usage:
+            top = app_usage[0]
+            self.top_app_value.setText(top.application_name)
+            self.top_app_sub.setText(
+                f"Foreground: {format_duration(top.foreground_duration_seconds)}  •  "
+                f"Mouse-active: {format_duration(top.active_mouse_duration_seconds)}"
+            )
+        else:
+            self.top_app_value.setText("—")
+            self.top_app_sub.setText("Foreground: 0s  •  Mouse-active: 0s")
+
+        if current_app is not None:
+            exe = current_app.executable_name or "system"
+            self.current_app_value.setText(current_app.application_name)
+            self.current_app_sub.setText(f"Process: {exe} (PID {current_app.process_identifier})")
+        else:
+            self.current_app_value.setText("—")
+            self.current_app_sub.setText("Privacy-safe process tracking (no titles)")
+
+    def _update_applications_table(self, app_usage: list[AppUsageStats]) -> None:
+        self.apps_table.setRowCount(len(app_usage))
+        for row_idx, app in enumerate(app_usage):
+            values = (
+                app.application_name,
+                app.executable_name or "—",
+                format_duration(app.foreground_duration_seconds),
+                format_duration(app.active_mouse_duration_seconds),
+                f"{app.distance_px:,.1f}",
+                f"{app.click_count:,}",
+            )
+            for col_idx, val in enumerate(values):
+                item = QTableWidgetItem(val)
+                if col_idx >= 2:
+                    item.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+                self.apps_table.setItem(row_idx, col_idx, item)
 
     def _update_tracking_controls(
         self,
@@ -545,6 +641,22 @@ class MainWindow(QMainWindow):
                 padding: 20px;
                 font-size: 14px;
                 color: #e2e8f0;
+            }
+            #AppsTable {
+                background-color: #1e293b;
+                border: 1px solid #334155;
+                border-radius: 10px;
+                gridline-color: #334155;
+                color: #e2e8f0;
+                font-size: 13px;
+            }
+            #AppsTable QHeaderView::section {
+                background-color: #111827;
+                color: #94a3b8;
+                border: none;
+                border-bottom: 1px solid #334155;
+                padding: 8px 10px;
+                font-weight: 600;
             }
             QStatusBar {
                 background-color: #111827;

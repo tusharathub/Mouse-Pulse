@@ -5,7 +5,7 @@ from __future__ import annotations
 from queue import SimpleQueue
 from typing import Protocol
 
-from mousepulse.core.models import MonitorInfo, RawMouseEvent
+from mousepulse.core.models import AppIdentity, MonitorInfo, RawMouseEvent
 
 
 class MouseInputBackend(Protocol):
@@ -39,3 +39,10 @@ class SystemEventMonitor(Protocol):
 
     def is_running(self) -> bool:
         """Return True when the event listener is active."""
+
+
+class ForegroundAppProvider(Protocol):
+    """Protocol for privacy-safe foreground application identity providers."""
+
+    def get_foreground_app(self) -> AppIdentity:
+        """Return the currently active foreground application without reading window content."""

@@ -7,7 +7,9 @@ from mousepulse.core.activity import (
 )
 from mousepulse.core.aggregator import EventProcessor, PendingMetricsBuffer
 from mousepulse.core.distance import DistanceCalculator
+from mousepulse.core.foreground import NO_FOREGROUND_APP, friendly_app_name
 from mousepulse.core.interfaces import (
+    ForegroundAppProvider,
     MonitorProvider,
     MouseInputBackend,
     SystemEventMonitor,
@@ -46,6 +48,7 @@ __all__ = [
     "DailyStats",
     "DistanceCalculator",
     "EventProcessor",
+    "ForegroundAppProvider",
     "HourlyDelta",
     "HourlyStats",
     "MetricsDelta",
@@ -54,6 +57,7 @@ __all__ = [
     "MonitorProvider",
     "MouseEventType",
     "MouseInputBackend",
+    "NO_FOREGROUND_APP",
     "PendingMetricsBuffer",
     "RawMouseEvent",
     "SystemEventMonitor",
@@ -61,6 +65,7 @@ __all__ = [
     "TrackingState",
     "VirtualDesktopBounds",
     "compute_virtual_bounds",
+    "friendly_app_name",
     "split_interval_by_hour",
     "topology_signature",
 ]

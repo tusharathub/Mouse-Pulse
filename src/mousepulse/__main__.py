@@ -14,6 +14,7 @@ from mousepulse.logging_setup import setup_logging, shutdown_logging
 from mousepulse.storage.database import DatabaseManager
 from mousepulse.storage.repository import StatsRepository
 from mousepulse.win32.dpi import enable_per_monitor_dpi_awareness
+from mousepulse.win32.foreground import Win32ForegroundAppProvider
 from mousepulse.win32.monitors import Win32MonitorProvider
 from mousepulse.win32.mouse_hook import LowLevelMouseHookBackend
 from mousepulse.win32.power_events import Win32SystemEventMonitor
@@ -81,6 +82,7 @@ def main(argv: list[str] | None = None) -> int:
             backend=LowLevelMouseHookBackend(),
             repository=repository,
             monitor_manager=monitor_manager,
+            foreground_provider=Win32ForegroundAppProvider(),
             idle_threshold_seconds=settings.idle_threshold_seconds,
             flush_interval_seconds=config.flush_interval_seconds,
             flush_event_threshold=config.flush_event_threshold,

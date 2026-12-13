@@ -11,12 +11,19 @@ from queue import Empty, SimpleQueue
 
 from mousepulse.core.activity import ActivityStateMachine
 from mousepulse.core.aggregator import EventProcessor
-from mousepulse.core.interfaces import MouseInputBackend, SystemEventMonitor
+from mousepulse.core.interfaces import (
+    ForegroundAppProvider,
+    MouseInputBackend,
+    SystemEventMonitor,
+)
 from mousepulse.core.models import (
     ActivityState,
+    AppIdentity,
+    AppUsageStats,
     DailyStats,
     HourlyStats,
     MonitorInfo,
+    MouseEventType,
     RawMouseEvent,
     TrackingState,
 )
@@ -41,6 +48,8 @@ class TrackingService:
         *,
         monitor_manager: MonitorManager | None = None,
         system_event_monitor: SystemEventMonitor | None = None,
+        foreground_provider: ForegroundAppProvider | None = None,
+        foreground_poll_interval_seconds: float = 0.25,
         idle_threshold_seconds: float = 60.0,
         wall_clock: Callable[[], float] | None = None,
         flush_interval_seconds: float = 10.0,
@@ -56,6 +65,8 @@ class TrackingService:
             )
         self._monitor_manager = monitor_manager
         self._system_event_monitor = system_event_monitor
+        self._foreground_provider = foreground_provider
+        self._foreground_poll_interval = max(0.05, float(foreground_poll_interval_seconds))
         self._wall_clock = wall_clock or time.time
         self._flush_interval = max(0.5, float(flush_interval_seconds))
         self._flush_event_threshold = max(1, int(flush_event_threshold))
@@ -69,6 +80,7 @@ class TrackingService:
         self._stop_worker = threading.Event()
         self._worker_thread: threading.Thread | None = None
         self._last_flush_mono = time.monotonic()
+        self._last_fg_poll_mono = 0.0
 
     @property
     def state(self) -> TrackingState:
@@ -108,6 +120,27 @@ class TrackingService:
             return compute_virtual_bounds([])
         return self._monitor_manager.get_virtual_bounds()
 
+    def get_current_foreground_app(self) -> AppIdentity | None:
+        """Return the currently attributed foreground application, if available."""
+        return self._processor.current_app
+
+    def refresh_foreground_app(self) -> AppIdentity | None:
+        """Poll the foreground provider and switch app attribution cleanly if changed."""
+        app = self._sample_foreground_app()
+        if app is not None:
+            self._processor.set_foreground_app(app, self._wall_clock())
+        self._last_fg_poll_mono = time.monotonic()
+        return app
+
+    def _sample_foreground_app(self) -> AppIdentity | None:
+        if self._foreground_provider is None:
+            return None
+        try:
+            return self._foreground_provider.get_foreground_app()
+        except Exception:
+            logger.exception("Failed to resolve foreground application")
+            return None
+
     def start(self) -> None:
         """Start tracking mouse activity (or resume if currently paused)."""
         with self._state_lock:
@@ -144,7 +177,8 @@ class TrackingService:
                 logger.exception("Failed to start mouse input backend")
                 raise
 
-            self._processor.start_activity(self._wall_clock())
+            self._processor.start_activity(self._wall_clock(), app=self._sample_foreground_app())
+            self._last_fg_poll_mono = time.monotonic()
             self._worker_thread = threading.Thread(
                 target=self._worker_loop,
                 name="MousePulse-Processor",
@@ -184,7 +218,8 @@ class TrackingService:
                 logger.exception("Failed to resume mouse input backend")
                 raise
 
-            self._processor.start_activity(self._wall_clock())
+            self._processor.start_activity(self._wall_clock(), app=self._sample_foreground_app())
+            self._last_fg_poll_mono = time.monotonic()
             self._state = TrackingState.RUNNING
             logger.info("Tracking resumed")
 
@@ -239,7 +274,11 @@ class TrackingService:
         """Resume activity accounting after sleep and recover the input hook if needed."""
         self._processor.reset_anchor()
         self._clear_queue()
-        self._processor.resume_activity(self._wall_clock(), reason="sleep")
+        self._processor.resume_activity(
+            self._wall_clock(),
+            reason="sleep",
+            app=self._sample_foreground_app(),
+        )
         self._ensure_backend_running_if_active()
         logger.info("System power resume handled")
 
@@ -254,7 +293,11 @@ class TrackingService:
         """Resume activity accounting with a fresh coordinate anchor after unlock."""
         self._processor.reset_anchor()
         self._clear_queue()
-        self._processor.resume_activity(self._wall_clock(), reason="lock")
+        self._processor.resume_activity(
+            self._wall_clock(),
+            reason="lock",
+            app=self._sample_foreground_app(),
+        )
         self._ensure_backend_running_if_active()
         logger.info("Workstation unlock handled")
 
@@ -328,18 +371,76 @@ class TrackingService:
             )
         return merged
 
+    def get_live_application_usage(
+        self,
+        start_date: date | None = None,
+        end_date: date | None = None,
+    ) -> list[AppUsageStats]:
+        """Return persisted + un-flushed per-application stats sorted by foreground duration."""
+        s = start_date or date.today()
+        e = end_date or s
+        with self._flush_lock:
+            persisted = self._repository.get_application_usage(s, e)
+            pending = self._processor.buffer.snapshot_app_usage_pending(s, e)
+
+        by_app: dict[str, AppUsageStats] = {row.application_name: row for row in persisted}
+        for app_name, p in pending.items():
+            existing = by_app.get(app_name)
+            if existing is None:
+                by_app[app_name] = p
+            else:
+                by_app[app_name] = AppUsageStats(
+                    date=e,
+                    application_name=app_name,
+                    process_identifier=max(existing.process_identifier, p.process_identifier),
+                    executable_name=p.executable_name or existing.executable_name,
+                    foreground_duration_seconds=(
+                        existing.foreground_duration_seconds + p.foreground_duration_seconds
+                    ),
+                    active_mouse_duration_seconds=(
+                        existing.active_mouse_duration_seconds + p.active_mouse_duration_seconds
+                    ),
+                    distance_px=existing.distance_px + p.distance_px,
+                    click_count=existing.click_count + p.click_count,
+                )
+
+        return sorted(
+            by_app.values(),
+            key=lambda row: row.foreground_duration_seconds,
+            reverse=True,
+        )
+
+    def _process_single_event(self, event: RawMouseEvent) -> None:
+        app: AppIdentity | None = None
+        if event.event_type in (
+            MouseEventType.LEFT_DOWN,
+            MouseEventType.RIGHT_DOWN,
+            MouseEventType.MIDDLE_DOWN,
+        ):
+            app = self._sample_foreground_app()
+            self._last_fg_poll_mono = time.monotonic()
+        self._processor.process_event(event, app=app)
+
+    def _maybe_poll_foreground(self) -> None:
+        if self._foreground_provider is None:
+            return
+        if time.monotonic() - self._last_fg_poll_mono >= self._foreground_poll_interval:
+            self.refresh_foreground_app()
+
     def _worker_loop(self) -> None:
         while not self._stop_worker.is_set():
             try:
                 first = self._event_queue.get(timeout=0.1)
             except Empty:
                 if self.state == TrackingState.RUNNING:
+                    self._maybe_poll_foreground()
                     self._processor.tick_activity(self._wall_clock())
                 self._maybe_flush()
                 continue
 
             if self.state == TrackingState.RUNNING:
-                self._processor.process_event(first)
+                self._maybe_poll_foreground()
+                self._process_single_event(first)
 
             processed = 1
             while processed < 2000:
@@ -348,7 +449,7 @@ class TrackingService:
                 except Empty:
                     break
                 if self.state == TrackingState.RUNNING:
-                    self._processor.process_event(nxt)
+                    self._process_single_event(nxt)
                 processed += 1
 
             if self.state == TrackingState.RUNNING:
