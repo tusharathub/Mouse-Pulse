@@ -7,8 +7,9 @@ import time
 from datetime import date
 
 from PySide6.QtCore import Qt, QTimer
-from PySide6.QtGui import QCloseEvent
+from PySide6.QtGui import QCloseEvent, QHideEvent, QShowEvent
 from PySide6.QtWidgets import (
+    QApplication,
     QFrame,
     QGridLayout,
     QHBoxLayout,
@@ -28,6 +29,7 @@ from mousepulse.core.models import ActivityState, AppUsageStats, DailyStats, Tra
 from mousepulse.core.service import TrackingService
 from mousepulse.storage.repository import StatsRepository
 from mousepulse.ui.pages import AppsPage, ChartsPage, HistoryPage, SettingsPage
+from mousepulse.ui.tray import MousePulseTrayController, create_app_icon
 
 logger = logging.getLogger("mousepulse.ui.main_window")
 
@@ -42,6 +44,8 @@ class MainWindow(QMainWindow):
         repository: StatsRepository,
         dpi_mode: str,
         tracking_service: TrackingService | None = None,
+        *,
+        enable_tray: bool = True,
     ) -> None:
         super().__init__()
         self._config = config
@@ -50,12 +54,29 @@ class MainWindow(QMainWindow):
         self._dpi_mode = dpi_mode
         self._tracking_service = tracking_service
         self._last_heavy_refresh_mono = 0.0
+        self._last_health_check_mono = 0.0
+        self._cached_db_health: tuple[bool, str] = (True, "SQLite WAL (ok)")
+        self._force_quit = False
+        self._cleaned_up = False
 
         self.setWindowTitle(f"{config.app_name} v{config.version}")
+        self.setWindowIcon(create_app_icon(TrackingState.RUNNING))
         self.resize(1140, 760)
         self.setMinimumSize(920, 620)
 
         self._build_ui()
+
+        self.tray_controller: MousePulseTrayController | None = None
+        if enable_tray:
+            self.tray_controller = MousePulseTrayController(
+                tracking_service=self._tracking_service,
+                on_open=self.restore_from_tray,
+                on_toggle_tracking=self._on_toggle_tracking,
+                on_stop_tracking=self._on_stop_tracking,
+                on_quit=self.request_quit,
+                parent=self,
+            )
+            self.tray_controller.show()
 
         self._refresh_timer = QTimer(self)
         self._refresh_timer.setInterval(250)
@@ -297,7 +318,11 @@ class MainWindow(QMainWindow):
         self._last_heavy_refresh_mono = time.monotonic()
 
     def _refresh_all(self, *, force_active_page: bool) -> None:
-        healthy, db_msg = self._repository.check_health()
+        now_mono = time.monotonic()
+        if force_active_page or (now_mono - self._last_health_check_mono >= 30.0):
+            self._cached_db_health = self._repository.check_health()
+            self._last_health_check_mono = now_mono
+        healthy, db_msg = self._cached_db_health
 
         today = date.today()
         if self._tracking_service is not None:
@@ -323,8 +348,10 @@ class MainWindow(QMainWindow):
 
         self._update_kpis(today_stats, activity_state, app_usage, current_app)
         self._update_tracking_controls(state, hook_healthy, last_error)
+        if self.tray_controller is not None:
+            self.tray_controller.refresh()
 
-        if force_active_page or (time.monotonic() - self._last_heavy_refresh_mono >= 2.0):
+        if force_active_page or (now_mono - self._last_heavy_refresh_mono >= 2.0):
             self._refresh_active_page()
 
         hook_label = "Active (WH_MOUSE_LL)" if hook_healthy else "Inactive"
@@ -436,10 +463,58 @@ class MainWindow(QMainWindow):
         self.tracking_pill.style().unpolish(self.tracking_pill)
         self.tracking_pill.style().polish(self.tracking_pill)
 
-    def closeEvent(self, event: QCloseEvent) -> None:
+    def restore_from_tray(self) -> None:
+        """Restore and raise the main window from the system tray."""
+        self.showNormal()
+        self.activateWindow()
+        self.raise_()
+        self._refresh_all(force_active_page=True)
+        if not self._refresh_timer.isActive():
+            self._refresh_timer.start()
+
+    def shutdown_cleanly(self) -> None:
+        """Stop timers, hide tray icon, and flush/stop the tracking service once."""
+        if self._cleaned_up:
+            return
+        self._cleaned_up = True
         self._refresh_timer.stop()
+        if self.tray_controller is not None:
+            self.tray_controller.hide()
         if self._tracking_service is not None:
             self._tracking_service.stop()
+
+    def request_quit(self) -> None:
+        """Quit the entire application cleanly from the tray menu or exit action."""
+        self._force_quit = True
+        self.shutdown_cleanly()
+        self.close()
+        app = QApplication.instance()
+        if app is not None:
+            app.quit()
+
+    def hideEvent(self, event: QHideEvent) -> None:
+        # Pause UI polling while minimized/hidden in tray to keep idle CPU near 0%.
+        self._refresh_timer.stop()
+        super().hideEvent(event)
+
+    def showEvent(self, event: QShowEvent) -> None:
+        super().showEvent(event)
+        if not self._refresh_timer.isActive():
+            self._refresh_timer.start()
+        self._refresh_all(force_active_page=True)
+
+    def closeEvent(self, event: QCloseEvent) -> None:
+        if (
+            not self._force_quit
+            and self.tray_controller is not None
+            and self.tray_controller.is_available
+        ):
+            event.ignore()
+            self.hide()
+            self.tray_controller.notify_minimized_once()
+            return
+
+        self.shutdown_cleanly()
         super().closeEvent(event)
 
     def _apply_styles(self) -> None:

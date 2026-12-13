@@ -14,6 +14,7 @@ from mousepulse.win32.power_events import (
     PBT_APMRESUMESUSPEND,
     PBT_APMSUSPEND,
     WM_DISPLAYCHANGE,
+    WM_ENDSESSION,
     WM_POWERBROADCAST,
     WM_WTSSESSION_CHANGE,
     WTS_SESSION_LOCK,
@@ -69,6 +70,7 @@ def test_win32_system_event_monitor_dispatches_power_and_session_events() -> Non
         on_power_resume=lambda: record("resume"),
         on_session_lock=lambda: record("lock"),
         on_session_unlock=lambda: record("unlock"),
+        on_system_shutdown=lambda: record("shutdown"),
     )
     monitor.start()
     try:
@@ -81,8 +83,13 @@ def test_win32_system_event_monitor_dispatches_power_and_session_events() -> Non
         user32.PostMessageW(monitor._hwnd, WM_POWERBROADCAST, PBT_APMRESUMESUSPEND, 0)
         user32.PostMessageW(monitor._hwnd, WM_WTSSESSION_CHANGE, WTS_SESSION_LOCK, 0)
         user32.PostMessageW(monitor._hwnd, WM_WTSSESSION_CHANGE, WTS_SESSION_UNLOCK, 0)
+        user32.PostMessageW(monitor._hwnd, WM_ENDSESSION, 1, 0)
 
         assert done.wait(timeout=2.0) is True
-        assert events == ["suspend", "resume", "lock", "unlock"]
+        # Wait briefly for shutdown event as well
+        deadline = __import__("time").monotonic() + 1.0
+        while "shutdown" not in events and __import__("time").monotonic() < deadline:
+            __import__("time").sleep(0.01)
+        assert events == ["suspend", "resume", "lock", "unlock", "shutdown"]
     finally:
         monitor.stop()

@@ -41,6 +41,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         action="store_true",
         help="Launch UI without automatically starting global mouse tracking.",
     )
+    parser.add_argument(
+        "--minimized",
+        action="store_true",
+        help="Start hidden in the system tray (used by Windows startup).",
+    )
     return parser.parse_args(argv)
 
 
@@ -72,6 +77,11 @@ def main(argv: list[str] | None = None) -> int:
         if applied:
             logger.info("Applied database migrations: %s", applied)
 
+        if settings.retention_days > 0:
+            pruned = repository.apply_retention(settings.retention_days)
+            if pruned:
+                logger.info("Pruned %d expired record(s) older than %d days", pruned, settings.retention_days)
+
         monitor_manager = MonitorManager(
             provider=Win32MonitorProvider(),
             repository=repository,
@@ -93,6 +103,7 @@ def main(argv: list[str] | None = None) -> int:
             on_power_resume=tracking_service.handle_power_resume,
             on_session_lock=tracking_service.handle_session_lock,
             on_session_unlock=tracking_service.handle_session_unlock,
+            on_system_shutdown=tracking_service.stop,
         )
         tracking_service.attach_system_event_monitor(system_event_monitor)
 
@@ -104,6 +115,7 @@ def main(argv: list[str] | None = None) -> int:
             repository=repository,
             dpi_mode=dpi_mode,
             tracking_service=tracking_service,
+            start_minimized=args.minimized,
         )
     finally:
         if tracking_service is not None:

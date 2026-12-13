@@ -15,6 +15,7 @@ logger = logging.getLogger("mousepulse.win32.power_events")
 
 WM_CLOSE = 0x0010
 WM_DESTROY = 0x0002
+WM_ENDSESSION = 0x0016
 WM_DISPLAYCHANGE = 0x007E
 WM_POWERBROADCAST = 0x0218
 WM_WTSSESSION_CHANGE = 0x02B1
@@ -69,12 +70,14 @@ class Win32SystemEventMonitor:
         on_power_resume: Callable[[], None] | None = None,
         on_session_lock: Callable[[], None] | None = None,
         on_session_unlock: Callable[[], None] | None = None,
+        on_system_shutdown: Callable[[], None] | None = None,
     ) -> None:
         self._on_display_change = on_display_change
         self._on_power_suspend = on_power_suspend
         self._on_power_resume = on_power_resume
         self._on_session_lock = on_session_lock
         self._on_session_unlock = on_session_unlock
+        self._on_system_shutdown = on_system_shutdown
 
         self._lock = threading.Lock()
         self._thread: threading.Thread | None = None
@@ -213,6 +216,8 @@ class Win32SystemEventMonitor:
                     self._safe_invoke(self._on_session_lock, "WTS_SESSION_LOCK")
                 elif wp == WTS_SESSION_UNLOCK:
                     self._safe_invoke(self._on_session_unlock, "WTS_SESSION_UNLOCK")
+            elif msg == WM_ENDSESSION and wparam:
+                self._safe_invoke(self._on_system_shutdown, "WM_ENDSESSION")
             elif msg == WM_CLOSE:
                 user32.DestroyWindow(hwnd)
                 return 0

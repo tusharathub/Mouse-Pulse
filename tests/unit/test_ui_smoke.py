@@ -80,7 +80,10 @@ def test_main_window_dashboard_charts_apps_history_and_settings(tmp_path: Path) 
         repository=repo,
         dpi_mode="Per-Monitor V2",
         tracking_service=service,
+        enable_tray=False,
     )
+    startup_calls: list[bool] = []
+    window.settings_page._startup_setter = startup_calls.append
     assert window.windowTitle().startswith("MousePulse")
     assert window.pages.count() == 5
     assert service.state == TrackingState.RUNNING
@@ -119,10 +122,13 @@ def test_main_window_dashboard_charts_apps_history_and_settings(tmp_path: Path) 
     assert window.header_title.text() == "Settings"
     window.settings_page.idle_spin.setValue(90)
     window.settings_page.retention_spin.setValue(30)
+    window.settings_page.start_windows_check.setChecked(True)
     window.settings_page.save_current_settings()
     persisted_settings = load_settings(config.settings_path)
     assert persisted_settings.idle_threshold_seconds == 90
     assert persisted_settings.retention_days == 30
+    assert persisted_settings.start_with_windows is True
+    assert startup_calls == [True]
 
     exported = window.settings_page.export_csv_to_dir(tmp_path / "csv_out")
     assert len(exported) == 4

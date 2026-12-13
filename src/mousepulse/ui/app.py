@@ -21,6 +21,8 @@ def run_desktop_app(
     repository: StatsRepository,
     dpi_mode: str,
     tracking_service: TrackingService | None = None,
+    *,
+    start_minimized: bool = False,
 ) -> int:
     """Create the QApplication, show MainWindow, and run the Qt event loop."""
     app = QApplication.instance()
@@ -36,9 +38,18 @@ def run_desktop_app(
         dpi_mode=dpi_mode,
         tracking_service=tracking_service,
     )
-    if tracking_service is not None:
-        app.aboutToQuit.connect(tracking_service.stop)
 
-    window.show()
-    logger.info("MousePulse UI started (DPI mode: %s)", dpi_mode)
+    tray_active = window.tray_controller is not None and window.tray_controller.is_available
+    if tray_active:
+        app.setQuitOnLastWindowClosed(False)
+
+    app.aboutToQuit.connect(window.shutdown_cleanly)
+
+    if start_minimized and tray_active:
+        window.hide()
+        logger.info("MousePulse started minimized to system tray (DPI mode: %s)", dpi_mode)
+    else:
+        window.show()
+        logger.info("MousePulse UI started (DPI mode: %s)", dpi_mode)
+
     return app.exec()

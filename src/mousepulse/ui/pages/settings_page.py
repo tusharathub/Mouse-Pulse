@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (
 from mousepulse.config import AppConfig, UserSettings, save_settings
 from mousepulse.core.service import TrackingService
 from mousepulse.storage.repository import StatsRepository
+from mousepulse.win32.startup import set_windows_startup
 
 
 class SettingsPage(QWidget):
@@ -34,6 +35,7 @@ class SettingsPage(QWidget):
         repository: StatsRepository,
         tracking_service: TrackingService | None = None,
         on_data_changed: Callable[[], None] | None = None,
+        startup_setter: Callable[[bool], None] | None = None,
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
@@ -42,6 +44,7 @@ class SettingsPage(QWidget):
         self._repository = repository
         self._tracking_service = tracking_service
         self._on_data_changed = on_data_changed
+        self._startup_setter = startup_setter or set_windows_startup
         self._build_ui()
 
     def _build_ui(self) -> None:
@@ -69,7 +72,7 @@ class SettingsPage(QWidget):
         form.addRow("Auto-Start Tracking:", self.auto_start_check)
 
         self.start_windows_check = QCheckBox(
-            "Start MousePulse with Windows (registry wiring added in Phase 7)", prefs_card
+            "Start MousePulse automatically when signing in to Windows", prefs_card
         )
         self.start_windows_check.setChecked(self._settings.start_with_windows)
         form.addRow("Windows Startup:", self.start_windows_check)
@@ -168,9 +171,15 @@ class SettingsPage(QWidget):
         if self._tracking_service is not None:
             self._tracking_service.set_idle_threshold(updated.idle_threshold_seconds)
 
+        startup_note = ""
+        try:
+            self._startup_setter(updated.start_with_windows)
+        except Exception as exc:
+            startup_note = f" (Windows startup update skipped: {exc})"
+
         self.feedback_label.setText(
             f"Settings saved (idle threshold: {updated.idle_threshold_seconds}s, "
-            f"retention: {updated.retention_days} days)."
+            f"retention: {updated.retention_days} days).{startup_note}"
         )
         if self._on_data_changed is not None:
             self._on_data_changed()
