@@ -3,46 +3,33 @@
 from __future__ import annotations
 
 import logging
+import time
 from datetime import date
 
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QCloseEvent
 from PySide6.QtWidgets import (
-    QAbstractItemView,
     QFrame,
     QGridLayout,
     QHBoxLayout,
-    QHeaderView,
     QLabel,
     QListWidget,
     QListWidgetItem,
     QMainWindow,
     QPushButton,
     QStackedWidget,
-    QTableWidget,
-    QTableWidgetItem,
     QVBoxLayout,
     QWidget,
 )
 
 from mousepulse.config import AppConfig, UserSettings
+from mousepulse.core.analytics import format_duration
 from mousepulse.core.models import ActivityState, AppUsageStats, DailyStats, TrackingState
 from mousepulse.core.service import TrackingService
 from mousepulse.storage.repository import StatsRepository
+from mousepulse.ui.pages import AppsPage, ChartsPage, HistoryPage, SettingsPage
 
 logger = logging.getLogger("mousepulse.ui.main_window")
-
-
-def format_duration(seconds: float) -> str:
-    """Format seconds into a compact human-readable duration string."""
-    total = max(0, int(round(seconds)))
-    hours, rem = divmod(total, 3600)
-    minutes, secs = divmod(rem, 60)
-    if hours > 0:
-        return f"{hours}h {minutes}m {secs}s"
-    if minutes > 0:
-        return f"{minutes}m {secs}s"
-    return f"{secs}s"
 
 
 class MainWindow(QMainWindow):
@@ -62,16 +49,17 @@ class MainWindow(QMainWindow):
         self._repository = repository
         self._dpi_mode = dpi_mode
         self._tracking_service = tracking_service
+        self._last_heavy_refresh_mono = 0.0
 
         self.setWindowTitle(f"{config.app_name} v{config.version}")
-        self.resize(1080, 720)
-        self.setMinimumSize(880, 580)
+        self.resize(1140, 760)
+        self.setMinimumSize(920, 620)
 
         self._build_ui()
 
         self._refresh_timer = QTimer(self)
         self._refresh_timer.setInterval(250)
-        self._refresh_timer.timeout.connect(self._refresh_dashboard)
+        self._refresh_timer.timeout.connect(self._on_tick_refresh)
         self._refresh_timer.start()
 
         if self._tracking_service is not None and self._settings.auto_start_tracking:
@@ -80,7 +68,7 @@ class MainWindow(QMainWindow):
             except Exception as exc:
                 logger.warning("Auto-start tracking failed: %s", exc)
 
-        self._refresh_dashboard()
+        self._refresh_all(force_active_page=True)
 
     def _build_ui(self) -> None:
         root = QWidget(self)
@@ -157,30 +145,24 @@ class MainWindow(QMainWindow):
         content_layout.addWidget(header)
 
         self.pages = QStackedWidget(content_container)
-        self.pages.addWidget(self._build_dashboard_page())
-        self.pages.addWidget(
-            self._make_placeholder_page(
-                "Activity Charts",
-                "Hourly cursor distance, click volume, and daily movement trends will appear here in Phase 6.",
-            )
+        self.dashboard_page = self._build_dashboard_page()
+        self.charts_page = ChartsPage(self._repository, self._tracking_service, self.pages)
+        self.apps_page = AppsPage(self._repository, self._tracking_service, self.pages)
+        self.history_page = HistoryPage(self._repository, self._tracking_service, self.pages)
+        self.settings_page = SettingsPage(
+            config=self._config,
+            settings=self._settings,
+            repository=self._repository,
+            tracking_service=self._tracking_service,
+            on_data_changed=lambda: self._refresh_all(force_active_page=True),
+            parent=self.pages,
         )
-        self.pages.addWidget(self._build_applications_page())
-        self.pages.addWidget(
-            self._make_placeholder_page(
-                "History",
-                "Daily, weekly, and monthly reports will appear here in Phase 6.",
-            )
-        )
-        self.pages.addWidget(
-            self._make_placeholder_page(
-                "Settings",
-                f"Local Database: {self._config.db_path}\n"
-                f"Log Directory: {self._config.log_dir}\n"
-                f"Idle Threshold: {self._settings.idle_threshold_seconds}s\n"
-                f"Data Retention: {self._settings.retention_days} days\n\n"
-                "Interactive settings, CSV export, and data deletion controls will be wired in Phase 6–7.",
-            )
-        )
+
+        self.pages.addWidget(self.dashboard_page)
+        self.pages.addWidget(self.charts_page)
+        self.pages.addWidget(self.apps_page)
+        self.pages.addWidget(self.history_page)
+        self.pages.addWidget(self.settings_page)
 
         content_layout.addWidget(self.pages, stretch=1)
 
@@ -253,43 +235,6 @@ class MainWindow(QMainWindow):
         layout.addWidget(self.dashboard_summary_label, stretch=1)
         return page
 
-    def _build_applications_page(self) -> QWidget:
-        page = QWidget(self.pages)
-        layout = QVBoxLayout(page)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(12)
-
-        note = QLabel(
-            "Today's Application Usage (foreground time vs. mouse-active time — window titles and contents are never recorded)",
-            page,
-        )
-        note.setObjectName("KpiSubtitle")
-        note.setWordWrap(True)
-        layout.addWidget(note)
-
-        self.apps_table = QTableWidget(0, 6, page)
-        self.apps_table.setObjectName("AppsTable")
-        self.apps_table.setHorizontalHeaderLabels(
-            [
-                "Application",
-                "Executable",
-                "Foreground Time",
-                "Mouse-Active Time",
-                "Cursor Distance (px)",
-                "Clicks",
-            ]
-        )
-        self.apps_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
-        self.apps_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
-        self.apps_table.verticalHeader().setVisible(False)
-        header = self.apps_table.horizontalHeader()
-        header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
-        for col in range(1, 6):
-            header.setSectionResizeMode(col, QHeaderView.ResizeMode.ResizeToContents)
-
-        layout.addWidget(self.apps_table, stretch=1)
-        return page
-
     def _make_kpi_card(self, title: str, value: str, subtitle: str) -> tuple[QLabel, QLabel]:
         card = QFrame(self)
         card.setObjectName("KpiCard")
@@ -309,19 +254,13 @@ class MainWindow(QMainWindow):
         card_layout.addWidget(sub_lbl)
         return value_lbl, sub_lbl
 
-    def _make_placeholder_page(self, title: str, description: str) -> QLabel:
-        card = QLabel(f"{title}\n\n{description}", self.pages)
-        card.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft)
-        card.setWordWrap(True)
-        card.setObjectName("InfoCard")
-        return card
-
     def _on_nav_changed(self, row: int) -> None:
         if 0 <= row < self.pages.count():
             self.pages.setCurrentIndex(row)
             item = self.nav_list.item(row)
             if item is not None:
                 self.header_title.setText(item.text())
+            self._refresh_active_page()
 
     def _on_toggle_tracking(self) -> None:
         if self._tracking_service is None:
@@ -336,15 +275,28 @@ class MainWindow(QMainWindow):
                 self._tracking_service.start()
         except Exception as exc:
             logger.exception("Tracking state transition failed: %s", exc)
-        self._refresh_dashboard()
+        self._refresh_all(force_active_page=True)
 
     def _on_stop_tracking(self) -> None:
         if self._tracking_service is None:
             return
         self._tracking_service.stop()
-        self._refresh_dashboard()
+        self._refresh_all(force_active_page=True)
 
-    def _refresh_dashboard(self) -> None:
+    def _on_tick_refresh(self) -> None:
+        self._refresh_all(force_active_page=False)
+
+    def _refresh_active_page(self) -> None:
+        idx = self.pages.currentIndex()
+        if idx == 1:
+            self.charts_page.refresh()
+        elif idx == 2:
+            self.apps_page.refresh()
+        elif idx == 3:
+            self.history_page.refresh()
+        self._last_heavy_refresh_mono = time.monotonic()
+
+    def _refresh_all(self, *, force_active_page: bool) -> None:
         healthy, db_msg = self._repository.check_health()
 
         today = date.today()
@@ -370,8 +322,10 @@ class MainWindow(QMainWindow):
             bounds = None
 
         self._update_kpis(today_stats, activity_state, app_usage, current_app)
-        self._update_applications_table(app_usage)
         self._update_tracking_controls(state, hook_healthy, last_error)
+
+        if force_active_page or (time.monotonic() - self._last_heavy_refresh_mono >= 2.0):
+            self._refresh_active_page()
 
         hook_label = "Active (WH_MOUSE_LL)" if hook_healthy else "Inactive"
         if last_error:
@@ -453,23 +407,6 @@ class MainWindow(QMainWindow):
             self.current_app_value.setText("—")
             self.current_app_sub.setText("Privacy-safe process tracking (no titles)")
 
-    def _update_applications_table(self, app_usage: list[AppUsageStats]) -> None:
-        self.apps_table.setRowCount(len(app_usage))
-        for row_idx, app in enumerate(app_usage):
-            values = (
-                app.application_name,
-                app.executable_name or "—",
-                format_duration(app.foreground_duration_seconds),
-                format_duration(app.active_mouse_duration_seconds),
-                f"{app.distance_px:,.1f}",
-                f"{app.click_count:,}",
-            )
-            for col_idx, val in enumerate(values):
-                item = QTableWidgetItem(val)
-                if col_idx >= 2:
-                    item.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-                self.apps_table.setItem(row_idx, col_idx, item)
-
     def _update_tracking_controls(
         self,
         state: TrackingState,
@@ -511,6 +448,21 @@ class MainWindow(QMainWindow):
             QMainWindow {
                 background-color: #0f172a;
                 color: #e2e8f0;
+            }
+            QLabel {
+                color: #e2e8f0;
+            }
+            QCheckBox {
+                color: #e2e8f0;
+                spacing: 8px;
+            }
+            QComboBox, QDateEdit, QSpinBox {
+                background-color: #0f172a;
+                color: #f8fafc;
+                border: 1px solid #475569;
+                border-radius: 6px;
+                padding: 5px 10px;
+                min-height: 24px;
             }
             #Sidebar {
                 background-color: #111827;
@@ -614,6 +566,17 @@ class MainWindow(QMainWindow):
             #SecondaryButton:disabled {
                 color: #64748b;
                 border-color: #334155;
+            }
+            #DangerButton {
+                background-color: #991b1b;
+                color: #fef2f2;
+                border: 1px solid #dc2626;
+                border-radius: 6px;
+                padding: 6px 14px;
+                font-weight: 600;
+            }
+            #DangerButton:hover {
+                background-color: #b91c1c;
             }
             #KpiCard {
                 background-color: #1e293b;

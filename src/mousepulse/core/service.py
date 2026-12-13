@@ -6,7 +6,7 @@ import logging
 import threading
 import time
 from collections.abc import Callable
-from datetime import date
+from datetime import date, datetime
 from queue import Empty, SimpleQueue
 
 from mousepulse.core.activity import ActivityStateMachine
@@ -343,6 +343,51 @@ class TrackingService:
             idle_time_seconds=persisted.idle_time_seconds + pending.idle_time_seconds,
             movement_event_count=persisted.movement_event_count + pending.movement_event_count,
         )
+
+    def get_live_range_summary(
+        self,
+        start_date: date,
+        end_date: date,
+    ) -> list[DailyStats]:
+        """Return persisted + un-flushed daily summaries across ``[start_date, end_date]``."""
+        with self._flush_lock:
+            persisted = {r.date: r for r in self._repository.get_range_summary(start_date, end_date)}
+            for day_key in list(persisted.keys()) + [date.today()]:
+                if start_date <= day_key <= end_date:
+                    pending = self._processor.buffer.snapshot_daily_pending(day_key)
+                    if (
+                        pending.total_distance_px > 0
+                        or pending.total_clicks > 0
+                        or pending.total_scroll_events > 0
+                        or pending.active_time_seconds > 0
+                        or pending.idle_time_seconds > 0
+                        or pending.movement_event_count > 0
+                    ):
+                        base = persisted.get(day_key, DailyStats(date=day_key))
+                        persisted[day_key] = DailyStats(
+                            date=day_key,
+                            total_distance_px=base.total_distance_px + pending.total_distance_px,
+                            total_left_clicks=base.total_left_clicks + pending.total_left_clicks,
+                            total_right_clicks=base.total_right_clicks + pending.total_right_clicks,
+                            total_middle_clicks=base.total_middle_clicks + pending.total_middle_clicks,
+                            total_scroll_events=base.total_scroll_events + pending.total_scroll_events,
+                            total_scroll_delta=base.total_scroll_delta + pending.total_scroll_delta,
+                            active_time_seconds=base.active_time_seconds + pending.active_time_seconds,
+                            idle_time_seconds=base.idle_time_seconds + pending.idle_time_seconds,
+                            movement_event_count=base.movement_event_count + pending.movement_event_count,
+                        )
+        return [persisted[d] for d in sorted(persisted.keys())]
+
+    def clear_all_data(self) -> None:
+        """Clear both buffered in-memory deltas and all persisted SQLite records."""
+        with self._flush_lock:
+            self._processor.buffer.drain_delta()
+            self._processor.reset_anchor()
+            if self.state == TrackingState.RUNNING:
+                self._processor.start_activity(self._wall_clock(), app=self._sample_foreground_app())
+            self._repository.clear_all_data()
+            self._last_flush_mono = time.monotonic()
+        logger.info("Cleared all buffered and persisted activity data")
 
     def get_live_hourly_stats(self, day: date | None = None) -> list[HourlyStats]:
         """Return persisted + un-flushed hourly stats for ``day`` ordered by hour."""
