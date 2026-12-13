@@ -142,8 +142,12 @@ class Win32ForegroundAppProvider:
             executable_name=exe_name,
         )
 
-        if len(self._cache) > 256:
-            self._cache.clear()
+        if len(self._cache) >= 256:
+            expired = [k for k, (_ident, exp) in self._cache.items() if exp <= now_mono]
+            for k in expired:
+                del self._cache[k]
+            if len(self._cache) >= 256:
+                self._cache.clear()
         self._cache[cache_key] = (identity, now_mono + self._cache_ttl)
         return identity
 

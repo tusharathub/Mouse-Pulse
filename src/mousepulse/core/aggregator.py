@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import threading
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 from mousepulse.core.activity import ActivitySegment, ActivityStateMachine
 from mousepulse.core.distance import DistanceCalculator
@@ -48,8 +48,17 @@ class PendingMetricsBuffer:
         app: AppIdentity | None = None,
     ) -> None:
         """Accumulate a single processed mouse event into daily, hourly, and app buckets."""
-        day = event_dt.date()
-        hour = event_dt.hour
+        self.record_event_bucket(event, distance_px, event_dt.date(), event_dt.hour, app=app)
+
+    def record_event_bucket(
+        self,
+        event: RawMouseEvent,
+        distance_px: float,
+        day: date,
+        hour: int,
+        app: AppIdentity | None = None,
+    ) -> None:
+        """Accumulate a mouse event directly into a pre-resolved ``(day, hour)`` bucket."""
         hour_key = (day, hour)
 
         with self._lock:
@@ -298,6 +307,22 @@ class EventProcessor:
         self._distance_lock = threading.Lock()
         self._activity_lock = threading.Lock()
         self._current_app: AppIdentity | None = None
+        self._cached_hour_start = 0.0
+        self._cached_hour_end = -1.0
+        self._cached_day = date.min
+        self._cached_hour = 0
+
+    def _resolve_day_hour(self, event_ts: float) -> tuple[date, int]:
+        if self._cached_hour_start <= event_ts < self._cached_hour_end:
+            return self._cached_day, self._cached_hour
+        dt = datetime.fromtimestamp(event_ts)
+        hour_start = dt.replace(minute=0, second=0, microsecond=0)
+        next_hour = hour_start + timedelta(hours=1)
+        self._cached_hour_start = hour_start.timestamp()
+        self._cached_hour_end = min(self._cached_hour_start + 3600.0, next_hour.timestamp())
+        self._cached_day = dt.date()
+        self._cached_hour = dt.hour
+        return self._cached_day, self._cached_hour
 
     @property
     def activity_state(self) -> ActivityState:
@@ -387,9 +412,9 @@ class EventProcessor:
             active_app = self._current_app
             segments = self.activity_machine.record_activity(event_ts)
 
-        event_dt = datetime.fromtimestamp(event_ts)
+        day, hour = self._resolve_day_hour(event_ts)
         if pre_segments:
             self.buffer.record_activity_segments(pre_segments, app=prev_app)
-        self.buffer.record_event(event, distance_px, event_dt, app=active_app)
+        self.buffer.record_event_bucket(event, distance_px, day, hour, app=active_app)
         self.buffer.record_activity_segments(segments, app=active_app)
         return distance_px

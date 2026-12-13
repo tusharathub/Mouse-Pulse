@@ -352,7 +352,8 @@ class TrackingService:
         """Return persisted + un-flushed daily summaries across ``[start_date, end_date]``."""
         with self._flush_lock:
             persisted = {r.date: r for r in self._repository.get_range_summary(start_date, end_date)}
-            for day_key in list(persisted.keys()) + [date.today()]:
+            candidate_days = set(persisted.keys()) | {date.today()}
+            for day_key in candidate_days:
                 if start_date <= day_key <= end_date:
                     pending = self._processor.buffer.snapshot_daily_pending(day_key)
                     if (

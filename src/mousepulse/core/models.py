@@ -35,7 +35,7 @@ class ActivityState(str, Enum):
     SUSPENDED = "suspended"
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class RawMouseEvent:
     """Ephemeral raw mouse event passed from the input backend to the processor."""
 
@@ -47,7 +47,7 @@ class RawMouseEvent:
     injected: bool = False
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class MonitorInfo:
     """Snapshot of a connected physical or virtual display."""
 
@@ -60,7 +60,7 @@ class MonitorInfo:
     scale_percent: int | None = None
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class AppIdentity:
     """Privacy-preserving identity of a foreground Windows application."""
 
@@ -116,7 +116,7 @@ class AppUsageStats:
     click_count: int = 0
 
 
-@dataclass
+@dataclass(slots=True)
 class DailyDelta:
     """Mutable delta accumulated in memory before flushing to SQLite."""
 
@@ -131,7 +131,7 @@ class DailyDelta:
     movement_event_count: int = 0
 
 
-@dataclass
+@dataclass(slots=True)
 class HourlyDelta:
     """Mutable hourly delta accumulated in memory before flushing to SQLite."""
 
@@ -142,7 +142,7 @@ class HourlyDelta:
     idle_time_seconds: float = 0.0
 
 
-@dataclass
+@dataclass(slots=True)
 class AppUsageDelta:
     """Mutable per-application delta accumulated in memory before flushing to SQLite."""
 
