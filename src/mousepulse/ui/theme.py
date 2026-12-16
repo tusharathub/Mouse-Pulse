@@ -482,4 +482,61 @@ QStatusBar {{
     font-family: "Cascadia Mono", "Consolas", monospace;
     font-size: 10px;
 }}
+
+/* Frameless Startup Splash Screen */
+#SplashCard {{
+    background-color: {BG_CANVAS};
+    border: 1px solid {BORDER_STRONG};
+    border-radius: 14px;
+}}
+#SplashTitle {{
+    font-size: 21px;
+    font-weight: 700;
+    color: {ACCENT_MINT};
+    letter-spacing: -0.4px;
+}}
+#SplashSubtitle {{
+    font-family: "Cascadia Mono", "Consolas", monospace;
+    font-size: 10px;
+    font-weight: 600;
+    color: {TEXT_SECONDARY};
+    letter-spacing: 0.7px;
+}}
+#SplashVersionBadge {{
+    background-color: {BG_SURFACE};
+    color: {ACCENT_MINT};
+    border: 1px solid {BORDER_STRONG};
+    border-radius: 6px;
+    padding: 3px 8px;
+    font-family: "Cascadia Mono", "Consolas", monospace;
+    font-size: 10px;
+    font-weight: 600;
+}}
+#SplashStatus {{
+    font-family: "Cascadia Mono", "Consolas", monospace;
+    font-size: 11px;
+    color: {TEXT_PRIMARY};
+}}
+#SplashPercent {{
+    font-family: "Cascadia Mono", "Consolas", monospace;
+    font-size: 11px;
+    font-weight: 700;
+    color: {ACCENT_MINT};
+}}
+QProgressBar#SplashProgress {{
+    background-color: {BG_ELEVATED};
+    border: none;
+    border-radius: 3px;
+    max-height: 6px;
+    min-height: 6px;
+}}
+QProgressBar#SplashProgress::chunk {{
+    background-color: {ACCENT_MINT};
+    border-radius: 3px;
+}}
+#SplashFooter {{
+    font-family: "Cascadia Mono", "Consolas", monospace;
+    font-size: 10px;
+    color: {TEXT_MUTED};
+}}
 """

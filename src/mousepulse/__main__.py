@@ -62,14 +62,27 @@ def main(argv: list[str] | None = None) -> int:
         level=logging.DEBUG if args.debug else logging.INFO,
     )
     tracking_service: TrackingService | None = None
+    splash = None
     try:
         logger.info("Starting %s v%s", config.app_name, config.version)
+
+        if not args.minimized:
+            from mousepulse.ui.app import ensure_qt_application
+            from mousepulse.ui.splash import SplashScreen
+
+            ensure_qt_application(config)
+            splash = SplashScreen(version=config.version)
+            splash.show()
+            splash.set_progress(15, "Loading preferences...")
 
         settings = load_settings(config.settings_path)
         if not config.settings_path.exists():
             save_settings(config.settings_path, settings)
         if args.no_autostart:
             settings.auto_start_tracking = False
+
+        if splash is not None:
+            splash.set_progress(35, "Initializing local SQLite database...")
 
         db_manager = DatabaseManager(config.db_path)
         repository = StatsRepository(db_manager)
@@ -82,11 +95,17 @@ def main(argv: list[str] | None = None) -> int:
             if pruned:
                 logger.info("Pruned %d expired record(s) older than %d days", pruned, settings.retention_days)
 
+        if splash is not None:
+            splash.set_progress(60, "Detecting display monitors...")
+
         monitor_manager = MonitorManager(
             provider=Win32MonitorProvider(),
             repository=repository,
         )
         monitor_manager.refresh()
+
+        if splash is not None:
+            splash.set_progress(80, "Starting tracking engine...")
 
         tracking_service = TrackingService(
             backend=LowLevelMouseHookBackend(),
@@ -116,8 +135,11 @@ def main(argv: list[str] | None = None) -> int:
             dpi_mode=dpi_mode,
             tracking_service=tracking_service,
             start_minimized=args.minimized,
+            splash=splash,
         )
     finally:
+        if splash is not None and splash.isVisible():
+            splash.close()
         if tracking_service is not None:
             tracking_service.stop()
         shutdown_logging()
