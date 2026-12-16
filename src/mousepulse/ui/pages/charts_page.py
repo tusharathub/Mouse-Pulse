@@ -5,10 +5,10 @@ from __future__ import annotations
 from datetime import date, timedelta
 
 import pyqtgraph as pg
-from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QComboBox,
     QDateEdit,
+    QFrame,
     QHBoxLayout,
     QLabel,
     QVBoxLayout,
@@ -19,19 +19,13 @@ from mousepulse.core.analytics import fill_missing_days, fill_missing_hours
 from mousepulse.core.models import DailyStats, HourlyStats
 from mousepulse.core.service import TrackingService
 from mousepulse.storage.repository import StatsRepository
-
-
-def _configure_plot_widget(plot: pg.PlotWidget, y_label: str) -> None:
-    plot.setBackground("#1e293b")
-    plot.showGrid(x=False, y=True, alpha=0.2)
-    plot.setMenuEnabled(False)
-    plot.setMouseEnabled(x=False, y=False)
-    plot.getPlotItem().hideButtons()
-    plot.setLabel("left", y_label, color="#94a3b8")
-    for axis_name in ("left", "bottom"):
-        axis = plot.getAxis(axis_name)
-        axis.setPen(pg.mkPen("#475569"))
-        axis.setTextPen(pg.mkPen("#cbd5e1"))
+from mousepulse.ui.theme import (
+    ACCENT_AMBER,
+    ACCENT_GREEN,
+    ACCENT_PRIMARY,
+    style_plot_widget,
+)
+from mousepulse.ui.widgets import ResponsiveSplitPanel
 
 
 class ChartsPage(QWidget):
@@ -51,22 +45,25 @@ class ChartsPage(QWidget):
     def _build_ui(self) -> None:
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(12)
+        layout.setSpacing(14)
 
-        controls = QHBoxLayout()
+        controls_card = QFrame(self)
+        controls_card.setObjectName("SurfaceCard")
+        controls = QHBoxLayout(controls_card)
+        controls.setContentsMargins(14, 10, 14, 10)
         controls.setSpacing(10)
 
-        controls.addWidget(QLabel("Hourly Date:", self))
-        self.date_edit = QDateEdit(self)
+        controls.addWidget(QLabel("Date:", controls_card))
+        self.date_edit = QDateEdit(controls_card)
         self.date_edit.setCalendarPopup(True)
         self.date_edit.setDate(date.today())
         self.date_edit.setDisplayFormat("yyyy-MM-dd")
         self.date_edit.dateChanged.connect(lambda _d: self.refresh())
         controls.addWidget(self.date_edit)
 
-        controls.addSpacing(16)
-        controls.addWidget(QLabel("Trend Window:", self))
-        self.trend_combo = QComboBox(self)
+        controls.addSpacing(12)
+        controls.addWidget(QLabel("Trend Window:", controls_card))
+        self.trend_combo = QComboBox(controls_card)
         self.trend_combo.addItem("Last 7 Days", 7)
         self.trend_combo.addItem("Last 14 Days", 14)
         self.trend_combo.addItem("Last 30 Days", 30)
@@ -74,34 +71,63 @@ class ChartsPage(QWidget):
         controls.addWidget(self.trend_combo)
 
         controls.addStretch(1)
-        self.summary_label = QLabel("", self)
+        self.summary_label = QLabel("", controls_card)
         self.summary_label.setObjectName("KpiSubtitle")
         controls.addWidget(self.summary_label)
 
-        layout.addLayout(controls)
+        layout.addWidget(controls_card)
 
-        hourly_row = QHBoxLayout()
-        hourly_row.setSpacing(12)
-
-        self.hourly_distance_plot = pg.PlotWidget(title="Hourly Cursor Distance (px)")
-        _configure_plot_widget(self.hourly_distance_plot, "Pixels")
+        dist_card = QFrame(self)
+        dist_card.setObjectName("SurfaceCard")
+        dist_layout = QVBoxLayout(dist_card)
+        dist_layout.setContentsMargins(14, 12, 14, 12)
+        dist_title = QLabel("Hourly Cursor Distance (px)", dist_card)
+        dist_title.setObjectName("SectionTitle")
+        dist_layout.addWidget(dist_title)
+        self.hourly_distance_plot = pg.PlotWidget(dist_card)
+        style_plot_widget(self.hourly_distance_plot, "Pixels")
+        self.hourly_distance_plot.setMinimumHeight(210)
         self.hourly_distance_plot.getAxis("bottom").setTicks(
             [[(h, f"{h:02d}") for h in range(0, 24, 2)]]
         )
-        hourly_row.addWidget(self.hourly_distance_plot, stretch=1)
+        dist_layout.addWidget(self.hourly_distance_plot)
 
-        self.hourly_clicks_plot = pg.PlotWidget(title="Hourly Clicks")
-        _configure_plot_widget(self.hourly_clicks_plot, "Clicks")
+        clicks_card = QFrame(self)
+        clicks_card.setObjectName("SurfaceCard")
+        clicks_layout = QVBoxLayout(clicks_card)
+        clicks_layout.setContentsMargins(14, 12, 14, 12)
+        clicks_title = QLabel("Hourly Click Activity", clicks_card)
+        clicks_title.setObjectName("SectionTitle")
+        clicks_layout.addWidget(clicks_title)
+        self.hourly_clicks_plot = pg.PlotWidget(clicks_card)
+        style_plot_widget(self.hourly_clicks_plot, "Clicks")
+        self.hourly_clicks_plot.setMinimumHeight(210)
         self.hourly_clicks_plot.getAxis("bottom").setTicks(
             [[(h, f"{h:02d}") for h in range(0, 24, 2)]]
         )
-        hourly_row.addWidget(self.hourly_clicks_plot, stretch=1)
+        clicks_layout.addWidget(self.hourly_clicks_plot)
 
-        layout.addLayout(hourly_row, stretch=1)
+        self.hourly_split = ResponsiveSplitPanel(
+            dist_card,
+            clicks_card,
+            breakpoint=680,
+            parent=self,
+        )
+        layout.addWidget(self.hourly_split)
 
-        self.daily_trend_plot = pg.PlotWidget(title="Daily Cursor Distance Trend (px)")
-        _configure_plot_widget(self.daily_trend_plot, "Pixels")
-        layout.addWidget(self.daily_trend_plot, stretch=1)
+        trend_card = QFrame(self)
+        trend_card.setObjectName("SurfaceCard")
+        trend_layout = QVBoxLayout(trend_card)
+        trend_layout.setContentsMargins(14, 12, 14, 12)
+        trend_title = QLabel("Daily Cursor Distance Trend (px)", trend_card)
+        trend_title.setObjectName("SectionTitle")
+        trend_layout.addWidget(trend_title)
+        self.daily_trend_plot = pg.PlotWidget(trend_card)
+        style_plot_widget(self.daily_trend_plot, "Pixels")
+        self.daily_trend_plot.setMinimumHeight(220)
+        trend_layout.addWidget(self.daily_trend_plot)
+
+        layout.addWidget(trend_card, stretch=1)
 
     def refresh(self) -> None:
         qdate = self.date_edit.date()
@@ -134,7 +160,7 @@ class ChartsPage(QWidget):
         self.hourly_distance_plot.clear()
         xs = [h.hour for h in hourly]
         ys = [h.distance_px for h in hourly]
-        bars = pg.BarGraphItem(x=xs, height=ys, width=0.65, brush="#3b82f6", pen=None)
+        bars = pg.BarGraphItem(x=xs, height=ys, width=0.62, brush=ACCENT_PRIMARY, pen=None)
         self.hourly_distance_plot.addItem(bars)
         self.hourly_distance_plot.setXRange(-0.7, 23.7, padding=0)
         self.hourly_distance_plot.setYRange(0, max(max(ys, default=0.0) * 1.15, 10.0), padding=0)
@@ -143,7 +169,7 @@ class ChartsPage(QWidget):
         self.hourly_clicks_plot.clear()
         xs = [h.hour for h in hourly]
         ys = [h.click_count for h in hourly]
-        bars = pg.BarGraphItem(x=xs, height=ys, width=0.65, brush="#10b981", pen=None)
+        bars = pg.BarGraphItem(x=xs, height=ys, width=0.62, brush=ACCENT_GREEN, pen=None)
         self.hourly_clicks_plot.addItem(bars)
         self.hourly_clicks_plot.setXRange(-0.7, 23.7, padding=0)
         self.hourly_clicks_plot.setYRange(0, max(max(ys, default=0) * 1.15, 5.0), padding=0)
@@ -161,10 +187,10 @@ class ChartsPage(QWidget):
             curve = pg.PlotDataItem(
                 x=xs,
                 y=ys,
-                pen=pg.mkPen("#f59e0b", width=2.5),
+                pen=pg.mkPen(ACCENT_AMBER, width=2.4),
                 symbol="o",
                 symbolSize=7,
-                symbolBrush="#fbbf24",
+                symbolBrush=ACCENT_AMBER,
                 symbolPen=None,
             )
             self.daily_trend_plot.addItem(curve)

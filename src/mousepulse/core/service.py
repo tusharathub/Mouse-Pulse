@@ -8,6 +8,7 @@ import time
 from collections.abc import Callable
 from datetime import date, datetime
 from queue import Empty, SimpleQueue
+from typing import TYPE_CHECKING
 
 from mousepulse.core.activity import ActivityStateMachine
 from mousepulse.core.aggregator import EventProcessor
@@ -32,7 +33,9 @@ from mousepulse.core.monitors import (
     VirtualDesktopBounds,
     compute_virtual_bounds,
 )
-from mousepulse.storage.repository import StatsRepository
+
+if TYPE_CHECKING:
+    from mousepulse.storage.repository import StatsRepository
 
 logger = logging.getLogger("mousepulse.core.service")
 

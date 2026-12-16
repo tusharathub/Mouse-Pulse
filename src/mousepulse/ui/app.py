@@ -11,6 +11,7 @@ from mousepulse.config import AppConfig, UserSettings
 from mousepulse.core.service import TrackingService
 from mousepulse.storage.repository import StatsRepository
 from mousepulse.ui.main_window import MainWindow
+from mousepulse.ui.theme import APP_STYLESHEET
 
 logger = logging.getLogger("mousepulse.ui.app")
 
@@ -30,6 +31,7 @@ def run_desktop_app(
         app = QApplication(sys.argv)
     app.setApplicationName(config.app_name)
     app.setApplicationVersion(config.version)
+    app.setStyleSheet(APP_STYLESHEET)
 
     window = MainWindow(
         config=config,

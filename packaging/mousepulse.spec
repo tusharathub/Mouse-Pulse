@@ -10,7 +10,7 @@ a = Analysis(
     [str(SRC_DIR / "mousepulse" / "__main__.py")],
     pathex=[str(SRC_DIR)],
     binaries=[],
-    datas=[],
+    datas=[(str(SRC_DIR / "mousepulse" / "ui" / "assets"), "mousepulse/ui/assets")],
     hiddenimports=[
         "pyqtgraph",
     ],

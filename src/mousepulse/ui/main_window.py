@@ -1,4 +1,4 @@
-"""PySide6 main window shell and live tracking controls for MousePulse."""
+"""PySide6 main window shell, responsive dashboard, and background lifecycle for MousePulse."""
 
 from __future__ import annotations
 
@@ -6,12 +6,12 @@ import logging
 import time
 from datetime import date
 
+import pyqtgraph as pg
 from PySide6.QtCore import Qt, QTimer
-from PySide6.QtGui import QCloseEvent, QHideEvent, QShowEvent
+from PySide6.QtGui import QCloseEvent, QHideEvent, QResizeEvent, QShowEvent
 from PySide6.QtWidgets import (
     QApplication,
     QFrame,
-    QGridLayout,
     QHBoxLayout,
     QLabel,
     QListWidget,
@@ -24,18 +24,32 @@ from PySide6.QtWidgets import (
 )
 
 from mousepulse.config import AppConfig, UserSettings
-from mousepulse.core.analytics import format_duration
-from mousepulse.core.models import ActivityState, AppUsageStats, DailyStats, TrackingState
+from mousepulse.core.analytics import fill_missing_hours, format_duration
+from mousepulse.core.models import (
+    ActivityState,
+    AppUsageStats,
+    DailyStats,
+    HourlyStats,
+    TrackingState,
+)
 from mousepulse.core.service import TrackingService
 from mousepulse.storage.repository import StatsRepository
 from mousepulse.ui.pages import AppsPage, ChartsPage, HistoryPage, SettingsPage
+from mousepulse.ui.theme import ACCENT_PRIMARY, APP_STYLESHEET, style_plot_widget
 from mousepulse.ui.tray import MousePulseTrayController, create_app_icon
+from mousepulse.ui.widgets import (
+    AppShareRow,
+    KpiCard,
+    ResponsiveCardGrid,
+    ResponsiveSplitPanel,
+    wrap_in_scroll_area,
+)
 
 logger = logging.getLogger("mousepulse.ui.main_window")
 
 
 class MainWindow(QMainWindow):
-    """Primary desktop window hosting navigation, live tracking controls, and analytics pages."""
+    """Primary responsive desktop window hosting navigation, live controls, and analytics."""
 
     def __init__(
         self,
@@ -56,13 +70,14 @@ class MainWindow(QMainWindow):
         self._last_heavy_refresh_mono = 0.0
         self._last_health_check_mono = 0.0
         self._cached_db_health: tuple[bool, str] = (True, "SQLite WAL (ok)")
+        self._last_top_apps_sig: tuple[tuple[str, str, int], ...] = ()
         self._force_quit = False
         self._cleaned_up = False
 
         self.setWindowTitle(f"{config.app_name} v{config.version}")
         self.setWindowIcon(create_app_icon(TrackingState.RUNNING))
-        self.resize(1140, 760)
-        self.setMinimumSize(920, 620)
+        self.resize(1160, 760)
+        self.setMinimumSize(720, 500)
 
         self._build_ui()
 
@@ -98,55 +113,63 @@ class MainWindow(QMainWindow):
         root_layout.setSpacing(0)
 
         # Left navigation rail
-        sidebar = QFrame(root)
-        sidebar.setObjectName("Sidebar")
-        sidebar.setFixedWidth(215)
-        sidebar_layout = QVBoxLayout(sidebar)
-        sidebar_layout.setContentsMargins(14, 18, 14, 18)
-        sidebar_layout.setSpacing(12)
+        self._sidebar = QFrame(root)
+        self._sidebar.setObjectName("Sidebar")
+        self._sidebar.setFixedWidth(212)
+        sidebar_layout = QVBoxLayout(self._sidebar)
+        sidebar_layout.setContentsMargins(14, 18, 14, 14)
+        sidebar_layout.setSpacing(10)
 
-        brand = QLabel("MousePulse", sidebar)
+        brand_row = QHBoxLayout()
+        brand_row.setSpacing(6)
+        brand = QLabel("MousePulse", self._sidebar)
         brand.setObjectName("BrandTitle")
-        sidebar_layout.addWidget(brand)
+        brand_row.addWidget(brand)
+        ver = QLabel(f"v{self._config.version}", self._sidebar)
+        ver.setObjectName("BrandVersion")
+        ver.setAlignment(Qt.AlignmentFlag.AlignBottom | Qt.AlignmentFlag.AlignLeft)
+        brand_row.addWidget(ver)
+        brand_row.addStretch(1)
+        sidebar_layout.addLayout(brand_row)
 
-        subtitle = QLabel("Local Activity Analytics", sidebar)
-        subtitle.setObjectName("BrandSubtitle")
-        sidebar_layout.addWidget(subtitle)
-
-        self.nav_list = QListWidget(sidebar)
+        self.nav_list = QListWidget(self._sidebar)
         self.nav_list.setObjectName("NavList")
+        self.nav_list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         for label in ("Dashboard", "Activity Charts", "Applications", "History", "Settings"):
             self.nav_list.addItem(QListWidgetItem(label))
         self.nav_list.setCurrentRow(0)
         sidebar_layout.addWidget(self.nav_list, stretch=1)
 
-        privacy_badge = QLabel(
-            "Local-First Privacy\n"
-            "• Stored locally in SQLite\n"
-            "• No keystroke logging\n"
-            "• No screenshots\n"
-            "• No raw coordinate logs",
-            sidebar,
+        privacy_footer = QLabel(
+            "100% Local • Private\nNo keystrokes or window titles",
+            self._sidebar,
         )
-        privacy_badge.setObjectName("PrivacyBadge")
-        privacy_badge.setWordWrap(True)
-        sidebar_layout.addWidget(privacy_badge)
+        privacy_footer.setObjectName("PrivacyFooter")
+        privacy_footer.setWordWrap(True)
+        sidebar_layout.addWidget(privacy_footer)
 
-        # Main content area
-        content_container = QWidget(root)
-        content_layout = QVBoxLayout(content_container)
-        content_layout.setContentsMargins(24, 20, 24, 20)
-        content_layout.setSpacing(16)
+        # Right workspace column
+        workspace = QWidget(root)
+        workspace_layout = QVBoxLayout(workspace)
+        workspace_layout.setContentsMargins(0, 0, 0, 0)
+        workspace_layout.setSpacing(0)
 
-        header = QFrame(content_container)
-        header.setObjectName("HeaderCard")
+        header = QFrame(workspace)
+        header.setObjectName("TopHeader")
         header_layout = QHBoxLayout(header)
-        header_layout.setContentsMargins(16, 12, 16, 12)
+        header_layout.setContentsMargins(22, 14, 22, 14)
         header_layout.setSpacing(10)
 
+        title_col = QVBoxLayout()
+        title_col.setContentsMargins(0, 0, 0, 0)
+        title_col.setSpacing(2)
         self.header_title = QLabel("Dashboard", header)
         self.header_title.setObjectName("PageTitle")
-        header_layout.addWidget(self.header_title)
+        self.header_subtitle = QLabel(date.today().strftime("%A, %b %d, %Y"), header)
+        self.header_subtitle.setObjectName("PageSubtitle")
+        title_col.addWidget(self.header_title)
+        title_col.addWidget(self.header_subtitle)
+        header_layout.addLayout(title_col)
         header_layout.addStretch(1)
 
         self.tracking_pill = QLabel("Stopped", header)
@@ -163,117 +186,154 @@ class MainWindow(QMainWindow):
         self.stop_tracking_button.clicked.connect(self._on_stop_tracking)
         header_layout.addWidget(self.stop_tracking_button)
 
-        content_layout.addWidget(header)
+        workspace_layout.addWidget(header)
 
-        self.pages = QStackedWidget(content_container)
+        # Scrollable page stack so resizing never clips content
+        self.pages = QStackedWidget(workspace)
         self.dashboard_page = self._build_dashboard_page()
-        self.charts_page = ChartsPage(self._repository, self._tracking_service, self.pages)
-        self.apps_page = AppsPage(self._repository, self._tracking_service, self.pages)
-        self.history_page = HistoryPage(self._repository, self._tracking_service, self.pages)
+        self.charts_page = ChartsPage(self._repository, self._tracking_service)
+        self.apps_page = AppsPage(self._repository, self._tracking_service)
+        self.history_page = HistoryPage(self._repository, self._tracking_service)
         self.settings_page = SettingsPage(
             config=self._config,
             settings=self._settings,
             repository=self._repository,
             tracking_service=self._tracking_service,
             on_data_changed=lambda: self._refresh_all(force_active_page=True),
-            parent=self.pages,
         )
 
-        self.pages.addWidget(self.dashboard_page)
-        self.pages.addWidget(self.charts_page)
-        self.pages.addWidget(self.apps_page)
-        self.pages.addWidget(self.history_page)
-        self.pages.addWidget(self.settings_page)
+        self.pages.addWidget(wrap_in_scroll_area(self.dashboard_page, self.pages))
+        self.pages.addWidget(wrap_in_scroll_area(self.charts_page, self.pages))
+        self.pages.addWidget(wrap_in_scroll_area(self.apps_page, self.pages))
+        self.pages.addWidget(wrap_in_scroll_area(self.history_page, self.pages))
+        self.pages.addWidget(wrap_in_scroll_area(self.settings_page, self.pages))
 
-        content_layout.addWidget(self.pages, stretch=1)
+        for subpage in (self.charts_page, self.apps_page, self.history_page, self.settings_page):
+            if subpage.layout() is not None:
+                subpage.layout().setContentsMargins(22, 18, 22, 18)
 
-        root_layout.addWidget(sidebar)
-        root_layout.addWidget(content_container, stretch=1)
+        workspace_layout.addWidget(self.pages, stretch=1)
+
+        root_layout.addWidget(self._sidebar)
+        root_layout.addWidget(workspace, stretch=1)
         self.setCentralWidget(root)
 
         self.nav_list.currentRowChanged.connect(self._on_nav_changed)
-        self._apply_styles()
+        self.setStyleSheet(APP_STYLESHEET)
 
     def _build_dashboard_page(self) -> QWidget:
-        page = QWidget(self.pages)
+        page = QWidget()
         layout = QVBoxLayout(page)
-        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setContentsMargins(22, 18, 22, 18)
         layout.setSpacing(14)
 
-        kpi_grid = QGridLayout()
-        kpi_grid.setSpacing(12)
-
-        self.distance_value, self.distance_sub = self._make_kpi_card(
-            "Cursor Distance Today", "0.0 px", "Virtual desktop Euclidean pixels"
+        self.distance_card = KpiCard(
+            "Cursor Distance", "0.0 px", "0 moves • Virtual desktop"
         )
-        self.clicks_value, self.clicks_sub = self._make_kpi_card(
-            "Total Clicks Today", "0", "L: 0  •  R: 0  •  M: 0"
+        self.clicks_card = KpiCard(
+            "Total Clicks", "0", "0 L • 0 R • 0 M | 0 scrolls"
         )
-        self.scroll_value, self.scroll_sub = self._make_kpi_card(
-            "Scroll Events Today", "0", "Total wheel delta: 0"
+        self.active_card = KpiCard(
+            "Mouse-Active Time", "0s", f"Paused • {self._settings.idle_threshold_seconds}s threshold"
         )
-        self.moves_value, self.moves_sub = self._make_kpi_card(
-            "Movement Events Today", "0", "Buffered & flushed atomically"
-        )
-        self.active_time_value, self.active_time_sub = self._make_kpi_card(
-            "Mouse-Active Time Today",
-            "0s",
-            f"State: PAUSED (threshold {self._settings.idle_threshold_seconds}s)",
-        )
-        self.idle_time_value, self.idle_time_sub = self._make_kpi_card(
-            "Idle Time Today",
-            "0s",
-            "Excludes paused, sleep & locked time",
-        )
-        self.top_app_value, self.top_app_sub = self._make_kpi_card(
-            "Most-Used App Today",
-            "—",
-            "Foreground: 0s  •  Mouse-active: 0s",
-        )
-        self.current_app_value, self.current_app_sub = self._make_kpi_card(
-            "Foreground Application",
-            "—",
-            "Privacy-safe process tracking (no titles)",
+        self.idle_card = KpiCard(
+            "Idle Time", "0s", "Excludes sleep & lock"
         )
 
-        kpi_grid.addWidget(self.distance_value.parentWidget(), 0, 0)
-        kpi_grid.addWidget(self.clicks_value.parentWidget(), 0, 1)
-        kpi_grid.addWidget(self.scroll_value.parentWidget(), 1, 0)
-        kpi_grid.addWidget(self.moves_value.parentWidget(), 1, 1)
-        kpi_grid.addWidget(self.active_time_value.parentWidget(), 2, 0)
-        kpi_grid.addWidget(self.idle_time_value.parentWidget(), 2, 1)
-        kpi_grid.addWidget(self.top_app_value.parentWidget(), 3, 0)
-        kpi_grid.addWidget(self.current_app_value.parentWidget(), 3, 1)
+        # Keep direct label attributes for clarity and test compatibility.
+        self.distance_value = self.distance_card.value_label
+        self.distance_sub = self.distance_card.subtitle_label
+        self.clicks_value = self.clicks_card.value_label
+        self.clicks_sub = self.clicks_card.subtitle_label
+        self.active_time_value = self.active_card.value_label
+        self.active_time_sub = self.active_card.subtitle_label
+        self.idle_time_value = self.idle_card.value_label
+        self.idle_time_sub = self.idle_card.subtitle_label
 
-        layout.addLayout(kpi_grid)
-
-        self.dashboard_summary_label = QLabel("", page)
-        self.dashboard_summary_label.setAlignment(
-            Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft
+        self.kpi_grid = ResponsiveCardGrid(
+            [self.distance_card, self.clicks_card, self.active_card, self.idle_card],
+            page,
         )
-        self.dashboard_summary_label.setWordWrap(True)
-        self.dashboard_summary_label.setObjectName("InfoCard")
-        layout.addWidget(self.dashboard_summary_label, stretch=1)
+        layout.addWidget(self.kpi_grid)
+
+        # Left Bento panel: Today's hourly pulse chart
+        pulse_card = QFrame(page)
+        pulse_card.setObjectName("SurfaceCard")
+        pulse_layout = QVBoxLayout(pulse_card)
+        pulse_layout.setContentsMargins(16, 14, 16, 14)
+        pulse_layout.setSpacing(8)
+
+        pulse_header = QHBoxLayout()
+        pulse_title = QLabel("Today's Hourly Pulse (px)", pulse_card)
+        pulse_title.setObjectName("SectionTitle")
+        pulse_header.addWidget(pulse_title)
+        pulse_header.addStretch(1)
+        self.pulse_peak_label = QLabel("", pulse_card)
+        self.pulse_peak_label.setObjectName("KpiSubtitle")
+        pulse_header.addWidget(self.pulse_peak_label)
+        pulse_layout.addLayout(pulse_header)
+
+        self.dashboard_hourly_plot = pg.PlotWidget(pulse_card)
+        style_plot_widget(self.dashboard_hourly_plot, "Pixels")
+        self.dashboard_hourly_plot.setMinimumHeight(230)
+        self.dashboard_hourly_plot.getAxis("bottom").setTicks(
+            [[(h, f"{h:02d}") for h in range(0, 24, 3)]]
+        )
+        pulse_layout.addWidget(self.dashboard_hourly_plot, stretch=1)
+
+        # Right Bento panel: Top applications today
+        apps_card = QFrame(page)
+        apps_card.setObjectName("SurfaceCard")
+        apps_layout = QVBoxLayout(apps_card)
+        apps_layout.setContentsMargins(16, 14, 16, 14)
+        apps_layout.setSpacing(8)
+
+        apps_header = QHBoxLayout()
+        apps_title = QLabel("Top Applications Today", apps_card)
+        apps_title.setObjectName("SectionTitle")
+        apps_header.addWidget(apps_title)
+        apps_header.addStretch(1)
+
+        self.now_app_label = QLabel("Now: —", apps_card)
+        self.now_app_label.setObjectName("KpiSubtitle")
+        apps_header.addWidget(self.now_app_label)
+        apps_layout.addLayout(apps_header)
+
+        self.top_apps_container = QWidget(apps_card)
+        self.top_apps_layout = QVBoxLayout(self.top_apps_container)
+        self.top_apps_layout.setContentsMargins(0, 4, 0, 4)
+        self.top_apps_layout.setSpacing(6)
+        apps_layout.addWidget(self.top_apps_container, stretch=1)
+
+        apps_footer = QHBoxLayout()
+        apps_footer.addStretch(1)
+        view_apps_btn = QPushButton("View All Applications", apps_card)
+        view_apps_btn.setObjectName("SecondaryButton")
+        view_apps_btn.clicked.connect(lambda: self.nav_list.setCurrentRow(2))
+        apps_footer.addWidget(view_apps_btn)
+        apps_layout.addLayout(apps_footer)
+
+        self.bento_split = ResponsiveSplitPanel(pulse_card, apps_card, breakpoint=720, parent=page)
+        layout.addWidget(self.bento_split, stretch=1)
+
+        # Compact bottom system strip (replaces verbose debug dump)
+        strip = QFrame(page)
+        strip.setObjectName("SystemStrip")
+        strip_layout = QHBoxLayout(strip)
+        strip_layout.setContentsMargins(14, 9, 14, 9)
+        self.system_strip_label = QLabel("", strip)
+        self.system_strip_label.setObjectName("SystemStripText")
+        self.system_strip_label.setWordWrap(True)
+        strip_layout.addWidget(self.system_strip_label, stretch=1)
+        layout.addWidget(strip)
+
         return page
 
-    def _make_kpi_card(self, title: str, value: str, subtitle: str) -> tuple[QLabel, QLabel]:
-        card = QFrame(self)
-        card.setObjectName("KpiCard")
-        card_layout = QVBoxLayout(card)
-        card_layout.setContentsMargins(16, 14, 16, 14)
-        card_layout.setSpacing(6)
-
-        title_lbl = QLabel(title, card)
-        title_lbl.setObjectName("KpiTitle")
-        value_lbl = QLabel(value, card)
-        value_lbl.setObjectName("KpiValue")
-        sub_lbl = QLabel(subtitle, card)
-        sub_lbl.setObjectName("KpiSubtitle")
-
-        card_layout.addWidget(title_lbl)
-        card_layout.addWidget(value_lbl)
-        card_layout.addWidget(sub_lbl)
-        return value_lbl, sub_lbl
+    def resizeEvent(self, event: QResizeEvent) -> None:
+        super().resizeEvent(event)
+        target_sidebar = 180 if event.size().width() < 860 else 212
+        if self._sidebar.width() != target_sidebar:
+            self._sidebar.setFixedWidth(target_sidebar)
 
     def _on_nav_changed(self, row: int) -> None:
         if 0 <= row < self.pages.count():
@@ -309,7 +369,9 @@ class MainWindow(QMainWindow):
 
     def _refresh_active_page(self) -> None:
         idx = self.pages.currentIndex()
-        if idx == 1:
+        if idx == 0:
+            self._refresh_dashboard_chart(date.today())
+        elif idx == 1:
             self.charts_page.refresh()
         elif idx == 2:
             self.apps_page.refresh()
@@ -325,6 +387,8 @@ class MainWindow(QMainWindow):
         healthy, db_msg = self._cached_db_health
 
         today = date.today()
+        self.header_subtitle.setText(today.strftime("%A, %b %d, %Y"))
+
         if self._tracking_service is not None:
             today_stats = self._tracking_service.get_live_daily_stats(today)
             app_usage = self._tracking_service.get_live_application_usage(today, today)
@@ -346,7 +410,8 @@ class MainWindow(QMainWindow):
             monitors = []
             bounds = None
 
-        self._update_kpis(today_stats, activity_state, app_usage, current_app)
+        self._update_kpis(today_stats, activity_state)
+        self._update_top_apps(app_usage, current_app)
         self._update_tracking_controls(state, hook_healthy, last_error)
         if self.tray_controller is not None:
             self.tray_controller.refresh()
@@ -354,85 +419,119 @@ class MainWindow(QMainWindow):
         if force_active_page or (now_mono - self._last_heavy_refresh_mono >= 2.0):
             self._refresh_active_page()
 
-        hook_label = "Active (WH_MOUSE_LL)" if hook_healthy else "Inactive"
-        if last_error:
-            hook_label = f"Error: {last_error}"
-
         if monitors and bounds is not None:
-            monitor_lines = [
-                f"  - {m.identifier}{' [Primary]' if m.primary_monitor else ''}: "
-                f"{m.resolution_width}x{m.resolution_height} @ ({m.monitor_position_x}, {m.monitor_position_y})"
-                f"{f' • {m.scale_percent}%' if m.scale_percent is not None else ''}"
-                for m in monitors
-            ]
-            monitors_text = (
-                f"{bounds.monitor_count} display(s), Virtual Desktop "
-                f"{bounds.width}x{bounds.height} from ({bounds.left}, {bounds.top}) to ({bounds.right}, {bounds.bottom})\n"
-                + "\n".join(monitor_lines)
-            )
+            primary = next((m for m in monitors if m.primary_monitor), monitors[0])
+            scale_str = f" @ {primary.scale_percent}%" if primary.scale_percent else ""
+            display_summary = f"{bounds.monitor_count} display(s) ({bounds.width}x{bounds.height}{scale_str})"
         else:
-            monitors_text = "No monitor topology detected"
+            display_summary = "No displays detected"
 
-        self.dashboard_summary_label.setText(
-            f"System & Engine Diagnostics ({today_stats.date.isoformat()})\n\n"
-            f"• Tracking State: {state.value.upper()} ({activity_state.value.upper()})\n"
-            f"• Mouse Hook: {hook_label}\n"
-            f"• Database: {db_msg}\n"
-            f"• Storage Path: {self._config.db_path}\n"
-            f"• DPI Awareness: {self._dpi_mode}\n"
-            f"• Displays: {monitors_text}\n"
-            f"• Idle Threshold: {self._settings.idle_threshold_seconds}s "
-            f"(Mouse-active time reflects pointer/click/scroll input, not human productivity)"
+        self.system_strip_label.setText(
+            f"Displays: {display_summary}  •  DPI: {self._dpi_mode}  •  "
+            f"Storage: {db_msg}  •  Mouse-active time reflects pointer input, not productivity."
         )
 
         status_prefix = "DB OK" if healthy else "DB ERROR"
-        display_count = len(monitors)
         self.statusBar().showMessage(
-            f"{status_prefix} | Tracking: {state.value.upper()} ({activity_state.value.upper()}) "
-            f"| Displays: {display_count} | DPI: {self._dpi_mode}"
+            f"{status_prefix} | {state.value.upper()} ({activity_state.value.upper()}) "
+            f"| Displays: {len(monitors)} | DPI: {self._dpi_mode}"
         )
 
-    def _update_kpis(
+    def _update_kpis(self, stats: DailyStats, activity_state: ActivityState) -> None:
+        self.distance_value.setText(f"{stats.total_distance_px:,.1f} px")
+        self.distance_sub.setText(f"{stats.movement_event_count:,} moves • Virtual desktop")
+
+        self.clicks_value.setText(f"{stats.total_clicks:,}")
+        self.clicks_sub.setText(
+            f"{stats.total_left_clicks:,} L • {stats.total_right_clicks:,} R • "
+            f"{stats.total_middle_clicks:,} M  |  {stats.total_scroll_events:,} scrolls"
+        )
+
+        self.active_time_value.setText(format_duration(stats.active_time_seconds))
+        self.active_time_sub.setText(
+            f"{activity_state.value.capitalize()} • {self._settings.idle_threshold_seconds}s threshold"
+        )
+
+        self.idle_time_value.setText(format_duration(stats.idle_time_seconds))
+        total_tracked = stats.active_time_seconds + stats.idle_time_seconds
+        if total_tracked > 0:
+            pct = int(round((stats.active_time_seconds / total_tracked) * 100))
+            self.idle_time_sub.setText(f"Active ratio {pct}% • Excludes sleep & lock")
+        else:
+            self.idle_time_sub.setText("Excludes paused, sleep & lock")
+
+    def _refresh_dashboard_chart(self, today: date) -> None:
+        if self._tracking_service is not None:
+            raw_hourly = self._tracking_service.get_live_hourly_stats(today)
+        else:
+            raw_hourly = self._repository.get_hourly_stats(today)
+
+        hourly: list[HourlyStats] = fill_missing_hours(raw_hourly, today)
+        xs = [h.hour for h in hourly]
+        ys = [h.distance_px for h in hourly]
+
+        self.dashboard_hourly_plot.clear()
+        bars = pg.BarGraphItem(x=xs, height=ys, width=0.6, brush=ACCENT_PRIMARY, pen=None)
+        self.dashboard_hourly_plot.addItem(bars)
+        self.dashboard_hourly_plot.setXRange(-0.7, 23.7, padding=0)
+        peak_val = max(ys, default=0.0)
+        self.dashboard_hourly_plot.setYRange(0, max(peak_val * 1.15, 10.0), padding=0)
+
+        if peak_val > 0:
+            peak_hour = max(hourly, key=lambda h: h.distance_px).hour
+            self.pulse_peak_label.setText(f"Peak {peak_hour:02d}:00 ({peak_val:,.0f} px)")
+        else:
+            self.pulse_peak_label.setText("No activity yet today")
+
+    def _update_top_apps(
         self,
-        stats: DailyStats,
-        activity_state: ActivityState,
         app_usage: list[AppUsageStats],
         current_app: object | None,
     ) -> None:
-        self.distance_value.setText(f"{stats.total_distance_px:,.1f} px")
-        self.clicks_value.setText(f"{stats.total_clicks:,}")
-        self.clicks_sub.setText(
-            f"L: {stats.total_left_clicks:,}  •  "
-            f"R: {stats.total_right_clicks:,}  •  "
-            f"M: {stats.total_middle_clicks:,}"
-        )
-        self.scroll_value.setText(f"{stats.total_scroll_events:,}")
-        self.scroll_sub.setText(f"Total wheel delta: {stats.total_scroll_delta:,}")
-        self.moves_value.setText(f"{stats.movement_event_count:,}")
-        self.active_time_value.setText(format_duration(stats.active_time_seconds))
-        self.active_time_sub.setText(
-            f"State: {activity_state.value.upper()} (threshold {self._settings.idle_threshold_seconds}s)"
-        )
-        self.idle_time_value.setText(format_duration(stats.idle_time_seconds))
-
-        if app_usage:
-            top = app_usage[0]
-            self.top_app_value.setText(top.application_name)
-            self.top_app_sub.setText(
-                f"Foreground: {format_duration(top.foreground_duration_seconds)}  •  "
-                f"Mouse-active: {format_duration(top.active_mouse_duration_seconds)}"
-            )
-        else:
-            self.top_app_value.setText("—")
-            self.top_app_sub.setText("Foreground: 0s  •  Mouse-active: 0s")
-
         if current_app is not None:
-            exe = current_app.executable_name or "system"
-            self.current_app_value.setText(current_app.application_name)
-            self.current_app_sub.setText(f"Process: {exe} (PID {current_app.process_identifier})")
+            self.now_app_label.setText(f"Now: {current_app.application_name}")
         else:
-            self.current_app_value.setText("—")
-            self.current_app_sub.setText("Privacy-safe process tracking (no titles)")
+            self.now_app_label.setText("Now: —")
+
+        top_five = app_usage[:5]
+        max_fg = max((a.foreground_duration_seconds for a in top_five), default=0.0)
+        sig = tuple(
+            (
+                a.application_name,
+                (
+                    f"{format_duration(a.foreground_duration_seconds)} • "
+                    f"{int(round((a.active_mouse_duration_seconds / a.foreground_duration_seconds) * 100)) if a.foreground_duration_seconds > 0 else 0}% active"
+                ),
+                int(round((a.foreground_duration_seconds / max_fg) * 100)) if max_fg > 0 else 0,
+            )
+            for a in top_five
+        )
+        if sig == self._last_top_apps_sig:
+            return
+        self._last_top_apps_sig = sig
+
+        while self.top_apps_layout.count():
+            item = self.top_apps_layout.takeAt(0)
+            widget = item.widget()
+            if widget is not None:
+                widget.deleteLater()
+
+        if not sig:
+            empty_lbl = QLabel(
+                "Switch between apps while tracking to see foreground vs. mouse-active time here.",
+                self.top_apps_container,
+            )
+            empty_lbl.setObjectName("KpiSubtitle")
+            empty_lbl.setWordWrap(True)
+            self.top_apps_layout.addWidget(empty_lbl)
+            self.top_apps_layout.addStretch(1)
+            return
+
+        for name, dur_text, pct in sig:
+            self.top_apps_layout.addWidget(
+                AppShareRow(name, dur_text, pct, parent=self.top_apps_container)
+            )
+        self.top_apps_layout.addStretch(1)
 
     def _update_tracking_controls(
         self,
@@ -493,7 +592,6 @@ class MainWindow(QMainWindow):
             app.quit()
 
     def hideEvent(self, event: QHideEvent) -> None:
-        # Pause UI polling while minimized/hidden in tray to keep idle CPU near 0%.
         self._refresh_timer.stop()
         super().hideEvent(event)
 
@@ -516,190 +614,3 @@ class MainWindow(QMainWindow):
 
         self.shutdown_cleanly()
         super().closeEvent(event)
-
-    def _apply_styles(self) -> None:
-        self.setStyleSheet(
-            """
-            QMainWindow {
-                background-color: #0f172a;
-                color: #e2e8f0;
-            }
-            QLabel {
-                color: #e2e8f0;
-            }
-            QCheckBox {
-                color: #e2e8f0;
-                spacing: 8px;
-            }
-            QComboBox, QDateEdit, QSpinBox {
-                background-color: #0f172a;
-                color: #f8fafc;
-                border: 1px solid #475569;
-                border-radius: 6px;
-                padding: 5px 10px;
-                min-height: 24px;
-            }
-            #Sidebar {
-                background-color: #111827;
-                border-right: 1px solid #1f2937;
-            }
-            #BrandTitle {
-                font-size: 20px;
-                font-weight: 700;
-                color: #f8fafc;
-            }
-            #BrandSubtitle {
-                font-size: 12px;
-                color: #94a3b8;
-                margin-bottom: 6px;
-            }
-            #NavList {
-                background-color: transparent;
-                border: none;
-                outline: none;
-                color: #cbd5e1;
-                font-size: 14px;
-            }
-            #NavList::item {
-                padding: 10px 12px;
-                border-radius: 6px;
-                margin-bottom: 4px;
-            }
-            #NavList::item:selected {
-                background-color: #2563eb;
-                color: #ffffff;
-                font-weight: 600;
-            }
-            #NavList::item:hover:!selected {
-                background-color: #1e293b;
-            }
-            #PrivacyBadge {
-                background-color: #1e293b;
-                border: 1px solid #334155;
-                border-radius: 8px;
-                padding: 10px;
-                color: #94a3b8;
-                font-size: 11px;
-                line-height: 1.4;
-            }
-            #HeaderCard {
-                background-color: #1e293b;
-                border: 1px solid #334155;
-                border-radius: 10px;
-            }
-            #PageTitle {
-                font-size: 18px;
-                font-weight: 600;
-                color: #f8fafc;
-            }
-            #StatusPill {
-                background-color: #334155;
-                color: #f8fafc;
-                padding: 5px 12px;
-                border-radius: 12px;
-                font-size: 12px;
-                font-weight: 600;
-            }
-            #StatusPill[state="running"] {
-                background-color: #15803d;
-                color: #f0fdf4;
-            }
-            #StatusPill[state="paused"] {
-                background-color: #b45309;
-                color: #fffbeb;
-            }
-            #StatusPill[state="error"] {
-                background-color: #b91c1c;
-                color: #fef2f2;
-            }
-            #PrimaryButton {
-                background-color: #2563eb;
-                color: #ffffff;
-                border: none;
-                border-radius: 6px;
-                padding: 6px 14px;
-                font-weight: 600;
-            }
-            #PrimaryButton:hover {
-                background-color: #1d4ed8;
-            }
-            #PrimaryButton:disabled {
-                background-color: #334155;
-                color: #64748b;
-            }
-            #SecondaryButton {
-                background-color: #334155;
-                color: #e2e8f0;
-                border: 1px solid #475569;
-                border-radius: 6px;
-                padding: 6px 12px;
-                font-weight: 500;
-            }
-            #SecondaryButton:hover {
-                background-color: #475569;
-            }
-            #SecondaryButton:disabled {
-                color: #64748b;
-                border-color: #334155;
-            }
-            #DangerButton {
-                background-color: #991b1b;
-                color: #fef2f2;
-                border: 1px solid #dc2626;
-                border-radius: 6px;
-                padding: 6px 14px;
-                font-weight: 600;
-            }
-            #DangerButton:hover {
-                background-color: #b91c1c;
-            }
-            #KpiCard {
-                background-color: #1e293b;
-                border: 1px solid #334155;
-                border-radius: 10px;
-            }
-            #KpiTitle {
-                font-size: 12px;
-                font-weight: 600;
-                color: #94a3b8;
-            }
-            #KpiValue {
-                font-size: 26px;
-                font-weight: 700;
-                color: #f8fafc;
-            }
-            #KpiSubtitle {
-                font-size: 12px;
-                color: #94a3b8;
-            }
-            #InfoCard {
-                background-color: #1e293b;
-                border: 1px solid #334155;
-                border-radius: 10px;
-                padding: 20px;
-                font-size: 14px;
-                color: #e2e8f0;
-            }
-            #AppsTable {
-                background-color: #1e293b;
-                border: 1px solid #334155;
-                border-radius: 10px;
-                gridline-color: #334155;
-                color: #e2e8f0;
-                font-size: 13px;
-            }
-            #AppsTable QHeaderView::section {
-                background-color: #111827;
-                color: #94a3b8;
-                border: none;
-                border-bottom: 1px solid #334155;
-                padding: 8px 10px;
-                font-weight: 600;
-            }
-            QStatusBar {
-                background-color: #111827;
-                color: #94a3b8;
-                border-top: 1px solid #1f2937;
-            }
-            """
-        )

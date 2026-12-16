@@ -9,6 +9,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QComboBox,
+    QFrame,
     QHBoxLayout,
     QHeaderView,
     QLabel,
@@ -22,6 +23,7 @@ from mousepulse.core.analytics import format_duration
 from mousepulse.core.models import AppUsageStats
 from mousepulse.core.service import TrackingService
 from mousepulse.storage.repository import StatsRepository
+from mousepulse.ui.theme import ACCENT_GREEN, ACCENT_PRIMARY, style_plot_widget
 
 
 class AppsPage(QWidget):
@@ -41,13 +43,16 @@ class AppsPage(QWidget):
     def _build_ui(self) -> None:
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(12)
+        layout.setSpacing(14)
 
-        top_bar = QHBoxLayout()
+        top_card = QFrame(self)
+        top_card.setObjectName("SurfaceCard")
+        top_bar = QHBoxLayout(top_card)
+        top_bar.setContentsMargins(14, 10, 14, 10)
         top_bar.setSpacing(10)
 
-        top_bar.addWidget(QLabel("Range:", self))
-        self.range_combo = QComboBox(self)
+        top_bar.addWidget(QLabel("Range:", top_card))
+        self.range_combo = QComboBox(top_card)
         self.range_combo.addItem("Today", 1)
         self.range_combo.addItem("Last 7 Days", 7)
         self.range_combo.addItem("Last 30 Days", 30)
@@ -56,30 +61,33 @@ class AppsPage(QWidget):
 
         top_bar.addSpacing(12)
         note = QLabel(
-            "Foreground time (blue) vs. Mouse-active time (green) — window titles and contents are never recorded",
-            self,
+            "Foreground minutes (indigo) vs. Mouse-active minutes (emerald) • Window titles are never recorded",
+            top_card,
         )
         note.setObjectName("KpiSubtitle")
         note.setWordWrap(True)
         top_bar.addWidget(note, stretch=1)
-        layout.addLayout(top_bar)
+        layout.addWidget(top_card)
 
-        self.comparison_plot = pg.PlotWidget(title="Top Applications: Foreground vs. Mouse-Active Minutes")
-        self.comparison_plot.setBackground("#1e293b")
-        self.comparison_plot.showGrid(x=False, y=True, alpha=0.2)
-        self.comparison_plot.setMenuEnabled(False)
-        self.comparison_plot.setMouseEnabled(x=False, y=False)
-        self.comparison_plot.getPlotItem().hideButtons()
-        self.comparison_plot.setLabel("left", "Minutes", color="#94a3b8")
-        for axis_name in ("left", "bottom"):
-            axis = self.comparison_plot.getAxis(axis_name)
-            axis.setPen(pg.mkPen("#475569"))
-            axis.setTextPen(pg.mkPen("#cbd5e1"))
-        self.comparison_plot.setMinimumHeight(210)
-        layout.addWidget(self.comparison_plot, stretch=1)
+        chart_card = QFrame(self)
+        chart_card.setObjectName("SurfaceCard")
+        chart_layout = QVBoxLayout(chart_card)
+        chart_layout.setContentsMargins(14, 12, 14, 12)
+        chart_title = QLabel("Top Applications: Foreground vs. Mouse-Active Minutes", chart_card)
+        chart_title.setObjectName("SectionTitle")
+        chart_layout.addWidget(chart_title)
+
+        self.comparison_plot = pg.PlotWidget(chart_card)
+        style_plot_widget(self.comparison_plot, "Minutes")
+        self.comparison_plot.setMinimumHeight(220)
+        chart_layout.addWidget(self.comparison_plot)
+        layout.addWidget(chart_card)
 
         self.apps_table = QTableWidget(0, 6, self)
         self.apps_table.setObjectName("AppsTable")
+        self.apps_table.setAlternatingRowColors(True)
+        self.apps_table.setShowGrid(False)
+        self.apps_table.setMinimumHeight(240)
         self.apps_table.setHorizontalHeaderLabels(
             [
                 "Application",
@@ -93,6 +101,7 @@ class AppsPage(QWidget):
         self.apps_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.apps_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.apps_table.verticalHeader().setVisible(False)
+        self.apps_table.verticalHeader().setDefaultSectionSize(34)
         header = self.apps_table.horizontalHeader()
         header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         for col in range(1, 6):
@@ -133,14 +142,14 @@ class AppsPage(QWidget):
             x=[x - 0.18 for x in xs],
             height=fg_mins,
             width=0.34,
-            brush="#3b82f6",
+            brush=ACCENT_PRIMARY,
             pen=None,
         )
         active_bars = pg.BarGraphItem(
             x=[x + 0.18 for x in xs],
             height=active_mins,
             width=0.34,
-            brush="#10b981",
+            brush=ACCENT_GREEN,
             pen=None,
         )
         self.comparison_plot.addItem(fg_bars)

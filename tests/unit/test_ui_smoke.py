@@ -142,5 +142,29 @@ def test_main_window_dashboard_charts_apps_history_and_settings(tmp_path: Path) 
     assert repo.get_daily_summary(today).total_distance_px == pytest.approx(0.0)
     assert window.distance_value.text() == "0.0 px"
 
+    # Switch back to Dashboard and verify responsive reflow & zero vertical clipping across sizes
+    window.nav_list.setCurrentRow(0)
+    window.show()
+
+    window.resize(1280, 800)
+    app.processEvents()
+    assert window._sidebar.width() == 212
+    assert window.kpi_grid._current_cols == 4
+    assert window.bento_split._is_horizontal is True
+
+    window.resize(720, 500)
+    app.processEvents()
+    assert window._sidebar.width() == 180
+    assert window.kpi_grid._current_cols in (1, 2)
+    assert window.bento_split._is_horizontal is False
+    for card in (
+        window.distance_card,
+        window.clicks_card,
+        window.active_card,
+        window.idle_card,
+    ):
+        assert card.height() >= 106
+        assert card.value_label.height() >= 30
+
     window.close()
     app.processEvents()

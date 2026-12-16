@@ -1,0 +1,201 @@
+"""Responsive layout containers and reusable dashboard cards that never clip text."""
+
+from __future__ import annotations
+
+from PySide6.QtCore import QSize, Qt
+from PySide6.QtGui import QResizeEvent
+from PySide6.QtWidgets import (
+    QFrame,
+    QGridLayout,
+    QHBoxLayout,
+    QLabel,
+    QProgressBar,
+    QScrollArea,
+    QSizePolicy,
+    QVBoxLayout,
+    QWidget,
+)
+
+
+def wrap_in_scroll_area(content: QWidget, parent: QWidget | None = None) -> QScrollArea:
+    """Wrap ``content`` in a frameless scroll area so shrinking never crushes layouts."""
+    scroll = QScrollArea(parent)
+    scroll.setWidgetResizable(True)
+    scroll.setFrameShape(QFrame.Shape.NoFrame)
+    scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+    scroll.setWidget(content)
+    return scroll
+
+
+class KpiCard(QFrame):
+    """Metric card with guaranteed vertical minimum height so numerals never clip."""
+
+    def __init__(
+        self,
+        title: str,
+        value: str,
+        subtitle: str,
+        parent: QWidget | None = None,
+    ) -> None:
+        super().__init__(parent)
+        self.setObjectName("KpiCard")
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Minimum)
+        self.setMinimumHeight(106)
+        self.setMinimumWidth(140)
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(16, 14, 16, 14)
+        layout.setSpacing(5)
+
+        self.title_label = QLabel(title, self)
+        self.title_label.setObjectName("KpiTitle")
+
+        self.value_label = QLabel(value, self)
+        self.value_label.setObjectName("KpiValue")
+        self.value_label.setMinimumHeight(32)
+        self.value_label.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+
+        self.subtitle_label = QLabel(subtitle, self)
+        self.subtitle_label.setObjectName("KpiSubtitle")
+        self.subtitle_label.setWordWrap(True)
+
+        layout.addWidget(self.title_label)
+        layout.addWidget(self.value_label)
+        layout.addWidget(self.subtitle_label)
+        layout.addStretch(1)
+
+
+class ResponsiveCardGrid(QWidget):
+    """Grid that dynamically reflows cards across 4, 2, or 1 columns based on width."""
+
+    def __init__(self, cards: list[QWidget], parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self._cards = list(cards)
+        self._current_cols = 0
+        self._grid = QGridLayout(self)
+        self._grid.setContentsMargins(0, 0, 0, 0)
+        self._grid.setSpacing(12)
+        self._reflow(960)
+
+    def minimumSizeHint(self) -> QSize:
+        hint = super().minimumSizeHint()
+        return QSize(180, hint.height())
+
+    def resizeEvent(self, event: QResizeEvent) -> None:
+        super().resizeEvent(event)
+        self._reflow(event.size().width())
+
+    def _columns_for_width(self, width: int) -> int:
+        if width >= 920:
+            return 4
+        if width >= 460:
+            return 2
+        return 1
+
+    def _reflow(self, width: int) -> None:
+        cols = self._columns_for_width(width)
+        if cols == self._current_cols:
+            return
+        self._current_cols = cols
+
+        while self._grid.count():
+            self._grid.takeAt(0)
+
+        for idx, card in enumerate(self._cards):
+            row = idx // cols
+            col = idx % cols
+            self._grid.addWidget(card, row, col)
+
+        for col in range(4):
+            self._grid.setColumnStretch(col, 1 if col < cols else 0)
+
+
+class ResponsiveSplitPanel(QWidget):
+    """Two-panel container that sits side-by-side when wide and stacks when narrow."""
+
+    def __init__(
+        self,
+        left_panel: QWidget,
+        right_panel: QWidget,
+        *,
+        breakpoint: int = 700,
+        parent: QWidget | None = None,
+    ) -> None:
+        super().__init__(parent)
+        self._left = left_panel
+        self._right = right_panel
+        self._breakpoint = breakpoint
+        self._is_horizontal: bool | None = None
+
+        self._grid = QGridLayout(self)
+        self._grid.setContentsMargins(0, 0, 0, 0)
+        self._grid.setSpacing(12)
+        self._reflow(960)
+
+    def minimumSizeHint(self) -> QSize:
+        hint = super().minimumSizeHint()
+        return QSize(180, hint.height())
+
+    def resizeEvent(self, event: QResizeEvent) -> None:
+        super().resizeEvent(event)
+        self._reflow(event.size().width())
+
+    def _reflow(self, width: int) -> None:
+        horizontal = width >= self._breakpoint
+        if horizontal == self._is_horizontal:
+            return
+        self._is_horizontal = horizontal
+
+        while self._grid.count():
+            self._grid.takeAt(0)
+
+        if horizontal:
+            self._grid.addWidget(self._left, 0, 0)
+            self._grid.addWidget(self._right, 0, 1)
+            self._grid.setColumnStretch(0, 13)
+            self._grid.setColumnStretch(1, 10)
+        else:
+            self._grid.addWidget(self._left, 0, 0)
+            self._grid.addWidget(self._right, 1, 0)
+            self._grid.setColumnStretch(0, 1)
+            self._grid.setColumnStretch(1, 0)
+
+
+class AppShareRow(QWidget):
+    """Single ranked application row with name, durations, and proportional bar."""
+
+    def __init__(
+        self,
+        app_name: str,
+        duration_text: str,
+        share_percent: int,
+        parent: QWidget | None = None,
+    ) -> None:
+        super().__init__(parent)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 4, 0, 4)
+        layout.setSpacing(4)
+
+        top = QHBoxLayout()
+        top.setContentsMargins(0, 0, 0, 0)
+        top.setSpacing(8)
+
+        name_lbl = QLabel(app_name, self)
+        name_lbl.setStyleSheet("font-size: 13px; font-weight: 500; color: #f4f4f5;")
+        name_lbl.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+
+        dur_lbl = QLabel(duration_text, self)
+        dur_lbl.setStyleSheet("font-size: 12px; color: #a1a1aa;")
+        dur_lbl.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+
+        top.addWidget(name_lbl, stretch=1)
+        top.addWidget(dur_lbl)
+
+        bar = QProgressBar(self)
+        bar.setObjectName("AppShareBar")
+        bar.setTextVisible(False)
+        bar.setRange(0, 100)
+        bar.setValue(max(0, min(100, share_percent)))
+
+        layout.addLayout(top)
+        layout.addWidget(bar)

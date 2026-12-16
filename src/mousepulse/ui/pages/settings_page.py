@@ -59,7 +59,7 @@ class SettingsPage(QWidget):
         prefs_layout.setSpacing(12)
 
         prefs_title = QLabel("Tracking & Storage Preferences", prefs_card)
-        prefs_title.setObjectName("PageTitle")
+        prefs_title.setObjectName("SectionTitle")
         prefs_layout.addWidget(prefs_title)
 
         form = QFormLayout()
@@ -80,6 +80,7 @@ class SettingsPage(QWidget):
         self.idle_spin = QSpinBox(prefs_card)
         self.idle_spin.setRange(5, 3600)
         self.idle_spin.setSuffix(" seconds")
+        self.idle_spin.setMaximumWidth(200)
         self.idle_spin.setValue(self._settings.idle_threshold_seconds)
         form.addRow("Idle Threshold:", self.idle_spin)
 
@@ -87,6 +88,7 @@ class SettingsPage(QWidget):
         self.retention_spin.setRange(0, 3650)
         self.retention_spin.setSpecialValueText("Keep forever (0 days)")
         self.retention_spin.setSuffix(" days")
+        self.retention_spin.setMaximumWidth(200)
         self.retention_spin.setValue(self._settings.retention_days)
         form.addRow("Data Retention:", self.retention_spin)
 
@@ -116,7 +118,7 @@ class SettingsPage(QWidget):
         data_layout.setSpacing(12)
 
         data_title = QLabel("Local Data Management", data_card)
-        data_title.setObjectName("PageTitle")
+        data_title.setObjectName("SectionTitle")
         data_layout.addWidget(data_title)
 
         paths_label = QLabel(

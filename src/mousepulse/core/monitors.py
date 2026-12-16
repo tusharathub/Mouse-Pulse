@@ -6,10 +6,13 @@ import logging
 import threading
 from dataclasses import dataclass
 from datetime import datetime, timezone
+from typing import TYPE_CHECKING
 
 from mousepulse.core.interfaces import MonitorProvider
 from mousepulse.core.models import MonitorInfo
-from mousepulse.storage.repository import StatsRepository
+
+if TYPE_CHECKING:
+    from mousepulse.storage.repository import StatsRepository
 
 logger = logging.getLogger("mousepulse.core.monitors")
 

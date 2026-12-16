@@ -9,6 +9,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QComboBox,
+    QFrame,
     QHBoxLayout,
     QHeaderView,
     QLabel,
@@ -26,6 +27,7 @@ from mousepulse.core.analytics import (
 from mousepulse.core.models import DailyStats
 from mousepulse.core.service import TrackingService
 from mousepulse.storage.repository import StatsRepository
+from mousepulse.ui.theme import ACCENT_PRIMARY, style_plot_widget
 
 
 class HistoryPage(QWidget):
@@ -45,13 +47,16 @@ class HistoryPage(QWidget):
     def _build_ui(self) -> None:
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(12)
+        layout.setSpacing(14)
 
-        controls = QHBoxLayout()
+        controls_card = QFrame(self)
+        controls_card.setObjectName("SurfaceCard")
+        controls = QHBoxLayout(controls_card)
+        controls.setContentsMargins(14, 10, 14, 10)
         controls.setSpacing(10)
 
-        controls.addWidget(QLabel("Report Granularity:", self))
-        self.granularity_combo = QComboBox(self)
+        controls.addWidget(QLabel("Report Granularity:", controls_card))
+        self.granularity_combo = QComboBox(controls_card)
         self.granularity_combo.addItem("Daily Reports", "daily")
         self.granularity_combo.addItem("Weekly Reports", "weekly")
         self.granularity_combo.addItem("Monthly Reports", "monthly")
@@ -59,30 +64,34 @@ class HistoryPage(QWidget):
         controls.addWidget(self.granularity_combo)
 
         controls.addStretch(1)
-        self.totals_label = QLabel("", self)
+        self.totals_label = QLabel("", controls_card)
         self.totals_label.setObjectName("KpiSubtitle")
         controls.addWidget(self.totals_label)
-        layout.addLayout(controls)
+        layout.addWidget(controls_card)
 
-        self.history_plot = pg.PlotWidget(title="Historical Cursor Distance (px)")
-        self.history_plot.setBackground("#1e293b")
-        self.history_plot.showGrid(x=False, y=True, alpha=0.2)
-        self.history_plot.setMenuEnabled(False)
-        self.history_plot.setMouseEnabled(x=False, y=False)
-        self.history_plot.getPlotItem().hideButtons()
-        self.history_plot.setLabel("left", "Pixels", color="#94a3b8")
-        for axis_name in ("left", "bottom"):
-            axis = self.history_plot.getAxis(axis_name)
-            axis.setPen(pg.mkPen("#475569"))
-            axis.setTextPen(pg.mkPen("#cbd5e1"))
-        self.history_plot.setMinimumHeight(200)
-        layout.addWidget(self.history_plot, stretch=1)
+        chart_card = QFrame(self)
+        chart_card.setObjectName("SurfaceCard")
+        chart_layout = QVBoxLayout(chart_card)
+        chart_layout.setContentsMargins(14, 12, 14, 12)
+        self.chart_title_label = QLabel("Daily Cursor Distance (px)", chart_card)
+        self.chart_title_label.setObjectName("SectionTitle")
+        chart_layout.addWidget(self.chart_title_label)
+
+        self.history_plot = pg.PlotWidget(chart_card)
+        style_plot_widget(self.history_plot, "Pixels")
+        self.history_plot.setMinimumHeight(210)
+        chart_layout.addWidget(self.history_plot)
+        layout.addWidget(chart_card)
 
         self.history_table = QTableWidget(0, 8, self)
         self.history_table.setObjectName("AppsTable")
+        self.history_table.setAlternatingRowColors(True)
+        self.history_table.setShowGrid(False)
+        self.history_table.setMinimumHeight(240)
         self.history_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.history_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.history_table.verticalHeader().setVisible(False)
+        self.history_table.verticalHeader().setDefaultSectionSize(34)
         layout.addWidget(self.history_table, stretch=1)
 
     def refresh(self) -> None:
@@ -190,8 +199,8 @@ class HistoryPage(QWidget):
             self.history_table.setItem(row_idx, col_idx, item)
 
     def _render_bar_chart(self, labels: list[str], heights: list[float], title: str) -> None:
+        self.chart_title_label.setText(title)
         self.history_plot.clear()
-        self.history_plot.setTitle(title)
         if not labels:
             self.history_plot.getAxis("bottom").setTicks([[]])
             self.history_plot.setXRange(-0.5, 0.5, padding=0)
@@ -200,7 +209,7 @@ class HistoryPage(QWidget):
 
         xs = list(range(len(labels)))
         self.history_plot.getAxis("bottom").setTicks([[(i, lbl) for i, lbl in enumerate(labels)]])
-        bars = pg.BarGraphItem(x=xs, height=heights, width=0.6, brush="#3b82f6", pen=None)
+        bars = pg.BarGraphItem(x=xs, height=heights, width=0.58, brush=ACCENT_PRIMARY, pen=None)
         self.history_plot.addItem(bars)
         self.history_plot.setXRange(-0.6, len(labels) - 0.4, padding=0)
         self.history_plot.setYRange(0, max(max(heights, default=0.0) * 1.15, 10.0), padding=0)
