@@ -1,4 +1,4 @@
-"""Cohesive Windows-native dark surface palette and Qt stylesheet for MousePulse."""
+"""Obsidian-teal and mint visual system for MousePulse."""
 
 from __future__ import annotations
 
@@ -11,26 +11,25 @@ _CHEVRON_DOWN = (_ASSETS_DIR / "chevron-down.png").as_posix()
 _CHEVRON_UP = (_ASSETS_DIR / "chevron-up.png").as_posix()
 _CHECK_ICON = (_ASSETS_DIR / "check.png").as_posix()
 
-BG_CANVAS = "#111113"
-BG_SIDEBAR = "#161618"
-BG_SURFACE = "#1b1b1f"
-BG_ELEVATED = "#232329"
-BORDER_SUBTLE = "#292930"
-BORDER_STRONG = "#383842"
+BG_CANVAS = "#061013"
+BG_SURFACE = "#0a181c"
+BG_ELEVATED = "#0f2228"
+BORDER_SUBTLE = "#163037"
+BORDER_STRONG = "#22464f"
 
-TEXT_PRIMARY = "#f4f4f5"
-TEXT_SECONDARY = "#a1a1aa"
-TEXT_MUTED = "#71717a"
+TEXT_PRIMARY = "#e7f7ed"
+TEXT_SECONDARY = "#88aba3"
+TEXT_MUTED = "#55756f"
 
-ACCENT_PRIMARY = "#5e6ad2"
-ACCENT_HOVER = "#4f5bc4"
-ACCENT_GREEN = "#10b981"
-ACCENT_AMBER = "#f59e0b"
-ACCENT_RED = "#ef4444"
+ACCENT_MINT = "#98f5b8"
+ACCENT_MINT_HOVER = "#b2f9ca"
+ACCENT_TEAL = "#2dd4bf"
+ACCENT_AMBER = "#fbbf24"
+ACCENT_RED = "#f87171"
 
 
 def style_plot_widget(plot: pg.PlotWidget, y_label: str) -> None:
-    """Apply consistent neutral graphite styling to a PyQtGraph PlotWidget."""
+    """Apply obsidian-teal styling to a PyQtGraph PlotWidget."""
     plot.setBackground(BG_SURFACE)
     plot.showGrid(x=False, y=True, alpha=0.14)
     plot.setMenuEnabled(False)
@@ -69,12 +68,12 @@ QScrollBar:vertical {{
     margin: 2px;
 }}
 QScrollBar::handle:vertical {{
-    background: #32323a;
+    background: #1d3c44;
     border-radius: 4px;
     min-height: 28px;
 }}
 QScrollBar::handle:vertical:hover {{
-    background: #464652;
+    background: #2b5762;
 }}
 QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{
     height: 0px;
@@ -86,23 +85,23 @@ QCheckBox {{
 QCheckBox::indicator {{
     width: 15px;
     height: 15px;
-    border: 1px solid #525260;
+    border: 1px solid {BORDER_STRONG};
     border-radius: 4px;
     background-color: {BG_CANVAS};
 }}
 QCheckBox::indicator:hover {{
-    border-color: {TEXT_SECONDARY};
+    border-color: {ACCENT_MINT};
 }}
 QCheckBox::indicator:checked {{
-    background-color: {ACCENT_PRIMARY};
-    border-color: {ACCENT_PRIMARY};
+    background-color: {ACCENT_MINT};
+    border-color: {ACCENT_MINT};
     image: url({_CHECK_ICON});
 }}
 QComboBox, QDateEdit, QSpinBox {{
     background-color: {BG_CANVAS};
     color: {TEXT_PRIMARY};
     border: 1px solid {BORDER_STRONG};
-    border-radius: 6px;
+    border-radius: 7px;
     padding: 4px 28px 4px 10px;
     min-height: 26px;
 }}
@@ -110,7 +109,7 @@ QDateEdit {{
     min-width: 112px;
 }}
 QComboBox:hover, QDateEdit:hover, QSpinBox:hover {{
-    border-color: #525260;
+    border-color: {ACCENT_MINT};
 }}
 QComboBox::drop-down, QDateEdit::drop-down {{
     subcontrol-origin: padding;
@@ -118,8 +117,8 @@ QComboBox::drop-down, QDateEdit::drop-down {{
     width: 24px;
     border-left: 1px solid {BORDER_SUBTLE};
     background-color: {BG_ELEVATED};
-    border-top-right-radius: 6px;
-    border-bottom-right-radius: 6px;
+    border-top-right-radius: 7px;
+    border-bottom-right-radius: 7px;
 }}
 QComboBox::down-arrow, QDateEdit::down-arrow {{
     image: url({_CHEVRON_DOWN});
@@ -130,8 +129,8 @@ QComboBox QAbstractItemView {{
     background-color: {BG_SURFACE};
     color: {TEXT_PRIMARY};
     border: 1px solid {BORDER_STRONG};
-    selection-background-color: {ACCENT_PRIMARY};
-    selection-color: #ffffff;
+    selection-background-color: {ACCENT_MINT};
+    selection-color: {BG_CANVAS};
     outline: none;
     padding: 4px;
 }}
@@ -141,8 +140,8 @@ QComboBox QAbstractItemView::item {{
     color: {TEXT_PRIMARY};
 }}
 QComboBox QAbstractItemView::item:selected {{
-    background-color: {ACCENT_PRIMARY};
-    color: #ffffff;
+    background-color: {ACCENT_MINT};
+    color: {BG_CANVAS};
 }}
 QSpinBox::up-button, QSpinBox::down-button {{
     subcontrol-origin: border;
@@ -152,11 +151,11 @@ QSpinBox::up-button, QSpinBox::down-button {{
 }}
 QSpinBox::up-button {{
     subcontrol-position: top right;
-    border-top-right-radius: 6px;
+    border-top-right-radius: 7px;
 }}
 QSpinBox::down-button {{
     subcontrol-position: bottom right;
-    border-bottom-right-radius: 6px;
+    border-bottom-right-radius: 7px;
 }}
 QSpinBox::up-button:hover, QSpinBox::down-button:hover {{
     background-color: {BORDER_STRONG};
@@ -179,8 +178,8 @@ QCalendarWidget QWidget {{
 QCalendarWidget QAbstractItemView:enabled {{
     background-color: {BG_CANVAS};
     color: {TEXT_PRIMARY};
-    selection-background-color: {ACCENT_PRIMARY};
-    selection-color: #ffffff;
+    selection-background-color: {ACCENT_MINT};
+    selection-color: {BG_CANVAS};
 }}
 QCalendarWidget QToolButton {{
     color: {TEXT_PRIMARY};
@@ -206,7 +205,7 @@ QMessageBox QPushButton {{
     background-color: {BG_ELEVATED};
     color: {TEXT_PRIMARY};
     border: 1px solid {BORDER_STRONG};
-    border-radius: 6px;
+    border-radius: 7px;
     padding: 6px 16px;
     min-width: 72px;
     font-size: 12px;
@@ -216,9 +215,9 @@ QMessageBox QPushButton:hover {{
     background-color: {BORDER_STRONG};
 }}
 QMessageBox QPushButton:default {{
-    background-color: {ACCENT_PRIMARY};
-    border-color: {ACCENT_PRIMARY};
-    color: #ffffff;
+    background-color: {ACCENT_MINT};
+    border-color: {ACCENT_MINT};
+    color: {BG_CANVAS};
 }}
 QMenu {{
     background-color: {BG_SURFACE};
@@ -232,114 +231,189 @@ QMenu::item {{
     color: {TEXT_PRIMARY};
 }}
 QMenu::item:selected {{
-    background-color: {ACCENT_PRIMARY};
-    color: #ffffff;
+    background-color: {ACCENT_MINT};
+    color: {BG_CANVAS};
 }}
-#Sidebar {{
-    background-color: {BG_SIDEBAR};
-    border-right: 1px solid {BORDER_SUBTLE};
-}}
-#BrandTitle {{
-    font-size: 16px;
-    font-weight: 700;
-    color: {TEXT_PRIMARY};
-    letter-spacing: -0.2px;
-}}
-#BrandVersion {{
-    font-size: 11px;
-    color: {TEXT_MUTED};
-}}
-#NavList {{
-    background-color: transparent;
-    border: none;
-    outline: none;
-    color: {TEXT_SECONDARY};
-    font-size: 13px;
-}}
-#NavList::item {{
-    padding: 9px 12px;
-    border-radius: 7px;
-    margin-bottom: 2px;
-}}
-#NavList::item:selected {{
-    background-color: {BG_ELEVATED};
-    color: {TEXT_PRIMARY};
-    font-weight: 600;
-    border-left: 3px solid {ACCENT_PRIMARY};
-}}
-#NavList::item:hover:!selected {{
-    background-color: #1c1c21;
-    color: {TEXT_PRIMARY};
-}}
-#PrivacyFooter {{
-    background-color: {BG_SURFACE};
-    border: 1px solid {BORDER_SUBTLE};
-    border-radius: 8px;
-    padding: 10px 12px;
-    color: {TEXT_MUTED};
-    font-size: 11px;
-}}
-#TopHeader {{
+
+/* Top Monospace Tab Bar */
+#TopNavBar {{
     background-color: {BG_CANVAS};
     border-bottom: 1px solid {BORDER_SUBTLE};
 }}
-#PageTitle {{
-    font-size: 19px;
+#TopNavList {{
+    background-color: transparent;
+    border: none;
+    outline: none;
+    font-family: "Cascadia Mono", "Consolas", monospace;
+    font-size: 12px;
+}}
+#TopNavList::item {{
+    color: {TEXT_MUTED};
+    padding: 9px 14px;
+    margin-right: 4px;
+    border-bottom: 2px solid transparent;
+}}
+#TopNavList::item:selected {{
+    color: {ACCENT_MINT};
     font-weight: 600;
+    border-bottom: 2px solid {ACCENT_MINT};
+    background-color: transparent;
+}}
+#TopNavList::item:hover:!selected {{
     color: {TEXT_PRIMARY};
+    background-color: transparent;
+}}
+#PrivacyMonoTag {{
+    font-family: "Cascadia Mono", "Consolas", monospace;
+    font-size: 11px;
+    color: {TEXT_MUTED};
+}}
+
+/* Hero Header & Crosshair Motif */
+#PageTitle {{
+    font-size: 24px;
+    font-weight: 600;
+    color: {ACCENT_MINT};
+    letter-spacing: -0.4px;
 }}
 #PageSubtitle {{
-    font-size: 12px;
-    color: {TEXT_MUTED};
+    font-family: "Cascadia Mono", "Consolas", monospace;
+    font-size: 11px;
+    color: {TEXT_SECONDARY};
+}}
+#CrosshairGlyph {{
+    font-family: "Cascadia Mono", "Consolas", monospace;
+    font-size: 14px;
+    color: {ACCENT_MINT};
+}}
+#HairlineRule {{
+    background-color: {BORDER_SUBTLE};
+    max-height: 1px;
+    min-height: 1px;
 }}
 #SectionTitle {{
     font-size: 13px;
     font-weight: 600;
     color: {TEXT_PRIMARY};
 }}
-#StatusPill {{
-    background-color: {BG_ELEVATED};
-    color: {TEXT_SECONDARY};
-    border: 1px solid {BORDER_STRONG};
-    padding: 4px 12px;
-    border-radius: 12px;
-    font-size: 12px;
+
+/* Cards */
+#SurfaceCard, #KpiCard {{
+    background-color: {BG_SURFACE};
+    border: 1px solid {BORDER_SUBTLE};
+    border-radius: 10px;
+}}
+#KpiTitle {{
+    font-family: "Cascadia Mono", "Consolas", monospace;
+    font-size: 11px;
     font-weight: 600;
-    max-height: 20px;
+    color: {TEXT_SECONDARY};
+    letter-spacing: 0.5px;
 }}
-#StatusPill[state="running"] {{
-    background-color: rgba(16, 185, 129, 0.14);
-    border-color: rgba(16, 185, 129, 0.45);
-    color: #34d399;
+#KpiPlus {{
+    font-family: "Cascadia Mono", "Consolas", monospace;
+    font-size: 12px;
+    color: {BORDER_STRONG};
 }}
-#StatusPill[state="paused"] {{
-    background-color: rgba(245, 158, 11, 0.14);
-    border-color: rgba(245, 158, 11, 0.45);
-    color: #fbbf24;
+#KpiValue {{
+    font-size: 23px;
+    font-weight: 700;
+    color: {TEXT_PRIMARY};
 }}
-#StatusPill[state="error"] {{
-    background-color: rgba(239, 68, 68, 0.16);
-    border-color: rgba(239, 68, 68, 0.45);
-    color: #f87171;
+#KpiCard[accent="mint"] #KpiValue {{
+    color: {ACCENT_MINT};
 }}
-#PrimaryButton {{
-    background-color: {ACCENT_PRIMARY};
-    color: #ffffff;
+#KpiSubtitle {{
+    font-size: 12px;
+    color: {TEXT_MUTED};
+}}
+#SystemStrip {{
+    background-color: {BG_SURFACE};
+    border: 1px solid {BORDER_SUBTLE};
+    border-radius: 8px;
+}}
+#SystemStripText {{
+    font-family: "Cascadia Mono", "Consolas", monospace;
+    font-size: 11px;
+    color: {TEXT_SECONDARY};
+}}
+
+/* Floating Bottom Mint Command Dock */
+#MintDock {{
+    background-color: {ACCENT_MINT};
+    border-radius: 14px;
+}}
+#DockBrandBadge {{
+    background-color: {BG_CANVAS};
+    color: {ACCENT_MINT};
+    border-radius: 9px;
+    padding: 6px 14px;
+    font-size: 13px;
+    font-weight: 700;
+}}
+#DockStateText {{
+    font-family: "Cascadia Mono", "Consolas", monospace;
+    font-size: 12px;
+    font-weight: 700;
+    color: {BG_CANVAS};
+}}
+#DockTelemetryText {{
+    font-family: "Cascadia Mono", "Consolas", monospace;
+    font-size: 11px;
+    color: #123228;
+}}
+#DockPrimaryButton {{
+    background-color: {BG_CANVAS};
+    color: {ACCENT_MINT};
     border: none;
-    border-radius: 7px;
+    border-radius: 9px;
     padding: 7px 14px;
     font-size: 12px;
     font-weight: 600;
 }}
+#DockPrimaryButton:hover {{
+    background-color: #0e242a;
+}}
+#DockPrimaryButton:disabled {{
+    background-color: #214038;
+    color: #6b9183;
+}}
+#DockSecondaryButton {{
+    background-color: transparent;
+    color: {BG_CANVAS};
+    border: 1px solid rgba(6, 16, 19, 0.35);
+    border-radius: 9px;
+    padding: 6px 12px;
+    font-size: 12px;
+    font-weight: 600;
+}}
+#DockSecondaryButton:hover {{
+    background-color: rgba(6, 16, 19, 0.10);
+}}
+#DockSecondaryButton:disabled {{
+    color: rgba(6, 16, 19, 0.35);
+    border-color: rgba(6, 16, 19, 0.18);
+}}
+
+/* Buttons inside Settings / Subpages */
+#PrimaryButton {{
+    background-color: {ACCENT_MINT};
+    color: {BG_CANVAS};
+    border: none;
+    border-radius: 7px;
+    padding: 7px 14px;
+    font-size: 12px;
+    font-weight: 700;
+}}
 #PrimaryButton:hover {{
-    background-color: {ACCENT_HOVER};
+    background-color: {ACCENT_MINT_HOVER};
 }}
 #PrimaryButton:disabled {{
     background-color: {BG_ELEVATED};
     color: {TEXT_MUTED};
 }}
 #SecondaryButton {{
-    background-color: {BG_SURFACE};
+    background-color: {BG_ELEVATED};
     color: {TEXT_PRIMARY};
     border: 1px solid {BORDER_STRONG};
     border-radius: 7px;
@@ -348,73 +422,46 @@ QMenu::item:selected {{
     font-weight: 500;
 }}
 #SecondaryButton:hover {{
-    background-color: {BG_ELEVATED};
+    border-color: {ACCENT_MINT};
 }}
 #SecondaryButton:disabled {{
     color: {TEXT_MUTED};
     border-color: {BORDER_SUBTLE};
 }}
 #DangerButton {{
-    background-color: rgba(239, 68, 68, 0.16);
+    background-color: rgba(248, 113, 113, 0.14);
     color: #fca5a5;
-    border: 1px solid rgba(239, 68, 68, 0.5);
+    border: 1px solid rgba(248, 113, 113, 0.45);
     border-radius: 7px;
     padding: 6px 14px;
     font-size: 12px;
     font-weight: 600;
 }}
 #DangerButton:hover {{
-    background-color: rgba(239, 68, 68, 0.28);
+    background-color: rgba(248, 113, 113, 0.25);
     color: #ffffff;
 }}
-#SurfaceCard, #KpiCard {{
-    background-color: {BG_SURFACE};
-    border: 1px solid {BORDER_SUBTLE};
-    border-radius: 10px;
-}}
-#KpiTitle {{
-    font-size: 11px;
-    font-weight: 600;
-    color: {TEXT_SECONDARY};
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
-}}
-#KpiValue {{
-    font-size: 21px;
-    font-weight: 700;
-    color: {TEXT_PRIMARY};
-}}
-#KpiSubtitle {{
-    font-size: 12px;
-    color: {TEXT_MUTED};
-}}
-#SystemStrip {{
-    background-color: {BG_SIDEBAR};
-    border: 1px solid {BORDER_SUBTLE};
-    border-radius: 8px;
-}}
-#SystemStripText {{
-    font-size: 12px;
-    color: {TEXT_SECONDARY};
-}}
+
+/* Tables & Progress Bars */
 #AppsTable {{
     background-color: {BG_SURFACE};
-    alternate-background-color: #1f1f24;
+    alternate-background-color: #0d1f24;
     border: 1px solid {BORDER_SUBTLE};
     border-radius: 10px;
     gridline-color: {BORDER_SUBTLE};
     color: {TEXT_PRIMARY};
     font-size: 13px;
-    selection-background-color: rgba(94, 106, 210, 0.25);
+    selection-background-color: rgba(152, 245, 184, 0.18);
     selection-color: {TEXT_PRIMARY};
 }}
 #AppsTable QHeaderView::section {{
-    background-color: {BG_SIDEBAR};
+    background-color: {BG_CANVAS};
     color: {TEXT_SECONDARY};
     border: none;
     border-bottom: 1px solid {BORDER_SUBTLE};
     padding: 8px 10px;
-    font-size: 12px;
+    font-family: "Cascadia Mono", "Consolas", monospace;
+    font-size: 11px;
     font-weight: 600;
 }}
 QProgressBar#AppShareBar {{
@@ -425,13 +472,14 @@ QProgressBar#AppShareBar {{
     min-height: 5px;
 }}
 QProgressBar#AppShareBar::chunk {{
-    background-color: {ACCENT_PRIMARY};
+    background-color: {ACCENT_MINT};
     border-radius: 2px;
 }}
 QStatusBar {{
-    background-color: {BG_SIDEBAR};
+    background-color: {BG_CANVAS};
     color: {TEXT_MUTED};
     border-top: 1px solid {BORDER_SUBTLE};
-    font-size: 11px;
+    font-family: "Cascadia Mono", "Consolas", monospace;
+    font-size: 10px;
 }}
 """

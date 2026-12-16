@@ -21,8 +21,8 @@ from mousepulse.core.service import TrackingService
 from mousepulse.storage.repository import StatsRepository
 from mousepulse.ui.theme import (
     ACCENT_AMBER,
-    ACCENT_GREEN,
-    ACCENT_PRIMARY,
+    ACCENT_MINT,
+    ACCENT_TEAL,
     style_plot_widget,
 )
 from mousepulse.ui.widgets import ResponsiveSplitPanel
@@ -160,7 +160,7 @@ class ChartsPage(QWidget):
         self.hourly_distance_plot.clear()
         xs = [h.hour for h in hourly]
         ys = [h.distance_px for h in hourly]
-        bars = pg.BarGraphItem(x=xs, height=ys, width=0.62, brush=ACCENT_PRIMARY, pen=None)
+        bars = pg.BarGraphItem(x=xs, height=ys, width=0.62, brush=ACCENT_MINT, pen=None)
         self.hourly_distance_plot.addItem(bars)
         self.hourly_distance_plot.setXRange(-0.7, 23.7, padding=0)
         self.hourly_distance_plot.setYRange(0, max(max(ys, default=0.0) * 1.15, 10.0), padding=0)
@@ -169,7 +169,7 @@ class ChartsPage(QWidget):
         self.hourly_clicks_plot.clear()
         xs = [h.hour for h in hourly]
         ys = [h.click_count for h in hourly]
-        bars = pg.BarGraphItem(x=xs, height=ys, width=0.62, brush=ACCENT_GREEN, pen=None)
+        bars = pg.BarGraphItem(x=xs, height=ys, width=0.62, brush=ACCENT_TEAL, pen=None)
         self.hourly_clicks_plot.addItem(bars)
         self.hourly_clicks_plot.setXRange(-0.7, 23.7, padding=0)
         self.hourly_clicks_plot.setYRange(0, max(max(ys, default=0) * 1.15, 5.0), padding=0)

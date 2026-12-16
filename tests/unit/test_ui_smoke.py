@@ -148,13 +148,15 @@ def test_main_window_dashboard_charts_apps_history_and_settings(tmp_path: Path) 
 
     window.resize(1280, 800)
     app.processEvents()
-    assert window._sidebar.width() == 212
+    assert window.privacy_tag.isVisible() is True
+    assert window.dock_telemetry.isVisible() is True
     assert window.kpi_grid._current_cols == 4
     assert window.bento_split._is_horizontal is True
 
     window.resize(720, 500)
     app.processEvents()
-    assert window._sidebar.width() == 180
+    assert window.privacy_tag.isVisible() is False
+    assert window.dock_telemetry.isVisible() is False
     assert window.kpi_grid._current_cols in (1, 2)
     assert window.bento_split._is_horizontal is False
     for card in (

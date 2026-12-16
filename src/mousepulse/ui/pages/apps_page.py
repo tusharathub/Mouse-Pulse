@@ -23,7 +23,7 @@ from mousepulse.core.analytics import format_duration
 from mousepulse.core.models import AppUsageStats
 from mousepulse.core.service import TrackingService
 from mousepulse.storage.repository import StatsRepository
-from mousepulse.ui.theme import ACCENT_GREEN, ACCENT_PRIMARY, style_plot_widget
+from mousepulse.ui.theme import ACCENT_MINT, ACCENT_TEAL, style_plot_widget
 
 
 class AppsPage(QWidget):
@@ -61,7 +61,7 @@ class AppsPage(QWidget):
 
         top_bar.addSpacing(12)
         note = QLabel(
-            "Foreground minutes (indigo) vs. Mouse-active minutes (emerald) • Window titles are never recorded",
+            "Foreground minutes (mint) vs. Mouse-active minutes (teal) • Window titles are never recorded",
             top_card,
         )
         note.setObjectName("KpiSubtitle")
@@ -142,14 +142,14 @@ class AppsPage(QWidget):
             x=[x - 0.18 for x in xs],
             height=fg_mins,
             width=0.34,
-            brush=ACCENT_PRIMARY,
+            brush=ACCENT_MINT,
             pen=None,
         )
         active_bars = pg.BarGraphItem(
             x=[x + 0.18 for x in xs],
             height=active_mins,
             width=0.34,
-            brush=ACCENT_GREEN,
+            brush=ACCENT_TEAL,
             pen=None,
         )
         self.comparison_plot.addItem(fg_bars)

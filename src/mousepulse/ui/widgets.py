@@ -27,6 +27,30 @@ def wrap_in_scroll_area(content: QWidget, parent: QWidget | None = None) -> QScr
     return scroll
 
 
+class CrosshairDivider(QWidget):
+    """Subtle hairline horizontal rule flanked by '+' crosshair markers."""
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(8)
+
+        left_plus = QLabel("+", self)
+        left_plus.setObjectName("CrosshairGlyph")
+
+        line = QFrame(self)
+        line.setObjectName("HairlineRule")
+        line.setFrameShape(QFrame.Shape.HLine)
+
+        right_plus = QLabel("+", self)
+        right_plus.setObjectName("CrosshairGlyph")
+
+        layout.addWidget(left_plus)
+        layout.addWidget(line, stretch=1)
+        layout.addWidget(right_plus)
+
+
 class KpiCard(QFrame):
     """Metric card with guaranteed vertical minimum height so numerals never clip."""
 
@@ -35,20 +59,31 @@ class KpiCard(QFrame):
         title: str,
         value: str,
         subtitle: str,
+        *,
+        accent: str = "",
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
         self.setObjectName("KpiCard")
+        if accent:
+            self.setProperty("accent", accent)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Minimum)
-        self.setMinimumHeight(106)
+        self.setMinimumHeight(108)
         self.setMinimumWidth(140)
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(16, 14, 16, 14)
         layout.setSpacing(5)
 
+        top_row = QHBoxLayout()
+        top_row.setContentsMargins(0, 0, 0, 0)
         self.title_label = QLabel(title, self)
         self.title_label.setObjectName("KpiTitle")
+        plus_lbl = QLabel("+", self)
+        plus_lbl.setObjectName("KpiPlus")
+        top_row.addWidget(self.title_label)
+        top_row.addStretch(1)
+        top_row.addWidget(plus_lbl)
 
         self.value_label = QLabel(value, self)
         self.value_label.setObjectName("KpiValue")
@@ -59,7 +94,7 @@ class KpiCard(QFrame):
         self.subtitle_label.setObjectName("KpiSubtitle")
         self.subtitle_label.setWordWrap(True)
 
-        layout.addWidget(self.title_label)
+        layout.addLayout(top_row)
         layout.addWidget(self.value_label)
         layout.addWidget(self.subtitle_label)
         layout.addStretch(1)
@@ -86,7 +121,7 @@ class ResponsiveCardGrid(QWidget):
         self._reflow(event.size().width())
 
     def _columns_for_width(self, width: int) -> int:
-        if width >= 920:
+        if width >= 900:
             return 4
         if width >= 460:
             return 2
@@ -134,7 +169,7 @@ class ResponsiveSplitPanel(QWidget):
 
     def minimumSizeHint(self) -> QSize:
         hint = super().minimumSizeHint()
-        return QSize(180, hint.height())
+        return QSize(220, hint.height())
 
     def resizeEvent(self, event: QResizeEvent) -> None:
         super().resizeEvent(event)
@@ -162,7 +197,7 @@ class ResponsiveSplitPanel(QWidget):
 
 
 class AppShareRow(QWidget):
-    """Single ranked application row with name, durations, and proportional bar."""
+    """Single ranked application row with name, durations, and proportional mint bar."""
 
     def __init__(
         self,
@@ -181,11 +216,13 @@ class AppShareRow(QWidget):
         top.setSpacing(8)
 
         name_lbl = QLabel(app_name, self)
-        name_lbl.setStyleSheet("font-size: 13px; font-weight: 500; color: #f4f4f5;")
+        name_lbl.setStyleSheet("font-size: 13px; font-weight: 500; color: #e7f7ed;")
         name_lbl.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
 
         dur_lbl = QLabel(duration_text, self)
-        dur_lbl.setStyleSheet("font-size: 12px; color: #a1a1aa;")
+        dur_lbl.setStyleSheet(
+            'font-family: "Cascadia Mono", "Consolas", monospace; font-size: 11px; color: #88aba3;'
+        )
         dur_lbl.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
 
         top.addWidget(name_lbl, stretch=1)

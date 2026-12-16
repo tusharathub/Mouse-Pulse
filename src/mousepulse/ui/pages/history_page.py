@@ -27,7 +27,7 @@ from mousepulse.core.analytics import (
 from mousepulse.core.models import DailyStats
 from mousepulse.core.service import TrackingService
 from mousepulse.storage.repository import StatsRepository
-from mousepulse.ui.theme import ACCENT_PRIMARY, style_plot_widget
+from mousepulse.ui.theme import ACCENT_MINT, style_plot_widget
 
 
 class HistoryPage(QWidget):
@@ -209,7 +209,7 @@ class HistoryPage(QWidget):
 
         xs = list(range(len(labels)))
         self.history_plot.getAxis("bottom").setTicks([[(i, lbl) for i, lbl in enumerate(labels)]])
-        bars = pg.BarGraphItem(x=xs, height=heights, width=0.58, brush=ACCENT_PRIMARY, pen=None)
+        bars = pg.BarGraphItem(x=xs, height=heights, width=0.58, brush=ACCENT_MINT, pen=None)
         self.history_plot.addItem(bars)
         self.history_plot.setXRange(-0.6, len(labels) - 0.4, padding=0)
         self.history_plot.setYRange(0, max(max(heights, default=0.0) * 1.15, 10.0), padding=0)

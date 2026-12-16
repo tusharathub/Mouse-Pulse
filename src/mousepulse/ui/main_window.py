@@ -1,4 +1,4 @@
-"""PySide6 main window shell, responsive dashboard, and background lifecycle for MousePulse."""
+"""PySide6 main window shell, Ethiack-inspired obsidian/mint UI, and background lifecycle."""
 
 from __future__ import annotations
 
@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
     QLabel,
+    QListView,
     QListWidget,
     QListWidgetItem,
     QMainWindow,
@@ -35,10 +36,11 @@ from mousepulse.core.models import (
 from mousepulse.core.service import TrackingService
 from mousepulse.storage.repository import StatsRepository
 from mousepulse.ui.pages import AppsPage, ChartsPage, HistoryPage, SettingsPage
-from mousepulse.ui.theme import ACCENT_PRIMARY, APP_STYLESHEET, style_plot_widget
+from mousepulse.ui.theme import ACCENT_MINT, APP_STYLESHEET, style_plot_widget
 from mousepulse.ui.tray import MousePulseTrayController, create_app_icon
 from mousepulse.ui.widgets import (
     AppShareRow,
+    CrosshairDivider,
     KpiCard,
     ResponsiveCardGrid,
     ResponsiveSplitPanel,
@@ -47,9 +49,17 @@ from mousepulse.ui.widgets import (
 
 logger = logging.getLogger("mousepulse.ui.main_window")
 
+_NAV_ITEMS: tuple[tuple[str, str], ...] = (
+    ("dashboard.view", "Dashboard"),
+    ("charts.view", "Activity Charts"),
+    ("apps.view", "Applications"),
+    ("history.view", "History"),
+    ("settings.view", "Settings"),
+)
+
 
 class MainWindow(QMainWindow):
-    """Primary responsive desktop window hosting navigation, live controls, and analytics."""
+    """Primary responsive desktop window hosting top tab navigation, live dock, and analytics."""
 
     def __init__(
         self,
@@ -76,8 +86,8 @@ class MainWindow(QMainWindow):
 
         self.setWindowTitle(f"{config.app_name} v{config.version}")
         self.setWindowIcon(create_app_icon(TrackingState.RUNNING))
-        self.resize(1160, 760)
-        self.setMinimumSize(720, 500)
+        self.resize(1160, 780)
+        self.setMinimumSize(680, 500)
 
         self._build_ui()
 
@@ -108,88 +118,57 @@ class MainWindow(QMainWindow):
 
     def _build_ui(self) -> None:
         root = QWidget(self)
-        root_layout = QHBoxLayout(root)
+        root_layout = QVBoxLayout(root)
         root_layout.setContentsMargins(0, 0, 0, 0)
         root_layout.setSpacing(0)
 
-        # Left navigation rail
-        self._sidebar = QFrame(root)
-        self._sidebar.setObjectName("Sidebar")
-        self._sidebar.setFixedWidth(212)
-        sidebar_layout = QVBoxLayout(self._sidebar)
-        sidebar_layout.setContentsMargins(14, 18, 14, 14)
-        sidebar_layout.setSpacing(10)
+        # 1. Top Monospace Navigation Bar (Ethiack-inspired top route strip)
+        self._top_nav_bar = QFrame(root)
+        self._top_nav_bar.setObjectName("TopNavBar")
+        top_nav_layout = QHBoxLayout(self._top_nav_bar)
+        top_nav_layout.setContentsMargins(18, 0, 18, 0)
+        top_nav_layout.setSpacing(12)
 
-        brand_row = QHBoxLayout()
-        brand_row.setSpacing(6)
-        brand = QLabel("MousePulse", self._sidebar)
-        brand.setObjectName("BrandTitle")
-        brand_row.addWidget(brand)
-        ver = QLabel(f"v{self._config.version}", self._sidebar)
-        ver.setObjectName("BrandVersion")
-        ver.setAlignment(Qt.AlignmentFlag.AlignBottom | Qt.AlignmentFlag.AlignLeft)
-        brand_row.addWidget(ver)
-        brand_row.addStretch(1)
-        sidebar_layout.addLayout(brand_row)
-
-        self.nav_list = QListWidget(self._sidebar)
-        self.nav_list.setObjectName("NavList")
+        self.nav_list = QListWidget(self._top_nav_bar)
+        self.nav_list.setObjectName("TopNavList")
+        self.nav_list.setFlow(QListView.Flow.LeftToRight)
+        self.nav_list.setWrapping(False)
         self.nav_list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        for label in ("Dashboard", "Activity Charts", "Applications", "History", "Settings"):
-            self.nav_list.addItem(QListWidgetItem(label))
+        self.nav_list.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.nav_list.setFixedHeight(38)
+        for tab_slug, full_title in _NAV_ITEMS:
+            item = QListWidgetItem(tab_slug)
+            item.setData(Qt.ItemDataRole.UserRole, full_title)
+            self.nav_list.addItem(item)
         self.nav_list.setCurrentRow(0)
-        sidebar_layout.addWidget(self.nav_list, stretch=1)
+        top_nav_layout.addWidget(self.nav_list, stretch=1)
 
-        privacy_footer = QLabel(
-            "100% Local • Private\nNo keystrokes or window titles",
-            self._sidebar,
-        )
-        privacy_footer.setObjectName("PrivacyFooter")
-        privacy_footer.setWordWrap(True)
-        sidebar_layout.addWidget(privacy_footer)
+        self.privacy_tag = QLabel("LOCAL-FIRST // ZERO KEYLOGS", self._top_nav_bar)
+        self.privacy_tag.setObjectName("PrivacyMonoTag")
+        top_nav_layout.addWidget(self.privacy_tag)
+        root_layout.addWidget(self._top_nav_bar)
 
-        # Right workspace column
-        workspace = QWidget(root)
-        workspace_layout = QVBoxLayout(workspace)
-        workspace_layout.setContentsMargins(0, 0, 0, 0)
-        workspace_layout.setSpacing(0)
+        # 2. Hero Page Title + Crosshair Hairline Divider
+        hero_wrap = QWidget(root)
+        hero_layout = QVBoxLayout(hero_wrap)
+        hero_layout.setContentsMargins(24, 14, 24, 6)
+        hero_layout.setSpacing(6)
 
-        header = QFrame(workspace)
-        header.setObjectName("TopHeader")
-        header_layout = QHBoxLayout(header)
-        header_layout.setContentsMargins(22, 14, 22, 14)
-        header_layout.setSpacing(10)
-
-        title_col = QVBoxLayout()
-        title_col.setContentsMargins(0, 0, 0, 0)
-        title_col.setSpacing(2)
-        self.header_title = QLabel("Dashboard", header)
+        title_row = QHBoxLayout()
+        title_row.setContentsMargins(0, 0, 0, 0)
+        self.header_title = QLabel("Dashboard", hero_wrap)
         self.header_title.setObjectName("PageTitle")
-        self.header_subtitle = QLabel(date.today().strftime("%A, %b %d, %Y"), header)
+        self.header_subtitle = QLabel(date.today().strftime("%A, %b %d, %Y"), hero_wrap)
         self.header_subtitle.setObjectName("PageSubtitle")
-        title_col.addWidget(self.header_title)
-        title_col.addWidget(self.header_subtitle)
-        header_layout.addLayout(title_col)
-        header_layout.addStretch(1)
+        title_row.addWidget(self.header_title)
+        title_row.addStretch(1)
+        title_row.addWidget(self.header_subtitle)
+        hero_layout.addLayout(title_row)
+        hero_layout.addWidget(CrosshairDivider(hero_wrap))
+        root_layout.addWidget(hero_wrap)
 
-        self.tracking_pill = QLabel("Stopped", header)
-        self.tracking_pill.setObjectName("StatusPill")
-        header_layout.addWidget(self.tracking_pill)
-
-        self.toggle_tracking_button = QPushButton("Start Tracking", header)
-        self.toggle_tracking_button.setObjectName("PrimaryButton")
-        self.toggle_tracking_button.clicked.connect(self._on_toggle_tracking)
-        header_layout.addWidget(self.toggle_tracking_button)
-
-        self.stop_tracking_button = QPushButton("Stop", header)
-        self.stop_tracking_button.setObjectName("SecondaryButton")
-        self.stop_tracking_button.clicked.connect(self._on_stop_tracking)
-        header_layout.addWidget(self.stop_tracking_button)
-
-        workspace_layout.addWidget(header)
-
-        # Scrollable page stack so resizing never clips content
-        self.pages = QStackedWidget(workspace)
+        # 3. Scrollable Page Stack
+        self.pages = QStackedWidget(root)
         self.dashboard_page = self._build_dashboard_page()
         self.charts_page = ChartsPage(self._repository, self._tracking_service)
         self.apps_page = AppsPage(self._repository, self._tracking_service)
@@ -210,12 +189,48 @@ class MainWindow(QMainWindow):
 
         for subpage in (self.charts_page, self.apps_page, self.history_page, self.settings_page):
             if subpage.layout() is not None:
-                subpage.layout().setContentsMargins(22, 18, 22, 18)
+                subpage.layout().setContentsMargins(24, 10, 24, 14)
 
-        workspace_layout.addWidget(self.pages, stretch=1)
+        root_layout.addWidget(self.pages, stretch=1)
 
-        root_layout.addWidget(self._sidebar)
-        root_layout.addWidget(workspace, stretch=1)
+        # 4. Floating Bottom Mint Command Dock
+        dock_outer = QWidget(root)
+        dock_outer_layout = QHBoxLayout(dock_outer)
+        dock_outer_layout.setContentsMargins(24, 6, 24, 12)
+
+        self.mint_dock = QFrame(dock_outer)
+        self.mint_dock.setObjectName("MintDock")
+        dock_layout = QHBoxLayout(self.mint_dock)
+        dock_layout.setContentsMargins(10, 8, 12, 8)
+        dock_layout.setSpacing(12)
+
+        brand_badge = QLabel(f"MousePulse v{self._config.version}", self.mint_dock)
+        brand_badge.setObjectName("DockBrandBadge")
+        dock_layout.addWidget(brand_badge)
+
+        self.tracking_pill = QLabel("● STOPPED", self.mint_dock)
+        self.tracking_pill.setObjectName("DockStateText")
+        dock_layout.addWidget(self.tracking_pill)
+
+        self.dock_telemetry = QLabel("0 px // 0 clicks", self.mint_dock)
+        self.dock_telemetry.setObjectName("DockTelemetryText")
+        dock_layout.addWidget(self.dock_telemetry)
+
+        dock_layout.addStretch(1)
+
+        self.toggle_tracking_button = QPushButton("Start Tracking", self.mint_dock)
+        self.toggle_tracking_button.setObjectName("DockPrimaryButton")
+        self.toggle_tracking_button.clicked.connect(self._on_toggle_tracking)
+        dock_layout.addWidget(self.toggle_tracking_button)
+
+        self.stop_tracking_button = QPushButton("Stop", self.mint_dock)
+        self.stop_tracking_button.setObjectName("DockSecondaryButton")
+        self.stop_tracking_button.clicked.connect(self._on_stop_tracking)
+        dock_layout.addWidget(self.stop_tracking_button)
+
+        dock_outer_layout.addWidget(self.mint_dock)
+        root_layout.addWidget(dock_outer)
+
         self.setCentralWidget(root)
 
         self.nav_list.currentRowChanged.connect(self._on_nav_changed)
@@ -224,23 +239,31 @@ class MainWindow(QMainWindow):
     def _build_dashboard_page(self) -> QWidget:
         page = QWidget()
         layout = QVBoxLayout(page)
-        layout.setContentsMargins(22, 18, 22, 18)
+        layout.setContentsMargins(24, 10, 24, 14)
         layout.setSpacing(14)
 
         self.distance_card = KpiCard(
-            "Cursor Distance", "0.0 px", "0 moves • Virtual desktop"
+            "DISTANCE // PX",
+            "0.0 px",
+            "0 moves • Virtual desktop",
+            accent="mint",
         )
         self.clicks_card = KpiCard(
-            "Total Clicks", "0", "0 L • 0 R • 0 M | 0 scrolls"
+            "CLICKS // TOTAL",
+            "0",
+            "0 L • 0 R • 0 M  |  0 scrolls",
         )
         self.active_card = KpiCard(
-            "Mouse-Active Time", "0s", f"Paused • {self._settings.idle_threshold_seconds}s threshold"
+            "ACTIVE // MOUSE",
+            "0s",
+            f"Paused • {self._settings.idle_threshold_seconds}s threshold",
         )
         self.idle_card = KpiCard(
-            "Idle Time", "0s", "Excludes sleep & lock"
+            "IDLE // AWAKE",
+            "0s",
+            "Excludes sleep & lock",
         )
 
-        # Keep direct label attributes for clarity and test compatibility.
         self.distance_value = self.distance_card.value_label
         self.distance_sub = self.distance_card.subtitle_label
         self.clicks_value = self.clicks_card.value_label
@@ -275,7 +298,7 @@ class MainWindow(QMainWindow):
 
         self.dashboard_hourly_plot = pg.PlotWidget(pulse_card)
         style_plot_widget(self.dashboard_hourly_plot, "Pixels")
-        self.dashboard_hourly_plot.setMinimumHeight(230)
+        self.dashboard_hourly_plot.setMinimumHeight(220)
         self.dashboard_hourly_plot.getAxis("bottom").setTicks(
             [[(h, f"{h:02d}") for h in range(0, 24, 3)]]
         )
@@ -313,14 +336,14 @@ class MainWindow(QMainWindow):
         apps_footer.addWidget(view_apps_btn)
         apps_layout.addLayout(apps_footer)
 
-        self.bento_split = ResponsiveSplitPanel(pulse_card, apps_card, breakpoint=720, parent=page)
+        self.bento_split = ResponsiveSplitPanel(pulse_card, apps_card, breakpoint=700, parent=page)
         layout.addWidget(self.bento_split, stretch=1)
 
-        # Compact bottom system strip (replaces verbose debug dump)
+        # Compact system telemetry strip
         strip = QFrame(page)
         strip.setObjectName("SystemStrip")
         strip_layout = QHBoxLayout(strip)
-        strip_layout.setContentsMargins(14, 9, 14, 9)
+        strip_layout.setContentsMargins(14, 8, 14, 8)
         self.system_strip_label = QLabel("", strip)
         self.system_strip_label.setObjectName("SystemStripText")
         self.system_strip_label.setWordWrap(True)
@@ -331,16 +354,17 @@ class MainWindow(QMainWindow):
 
     def resizeEvent(self, event: QResizeEvent) -> None:
         super().resizeEvent(event)
-        target_sidebar = 180 if event.size().width() < 860 else 212
-        if self._sidebar.width() != target_sidebar:
-            self._sidebar.setFixedWidth(target_sidebar)
+        w = event.size().width()
+        self.privacy_tag.setVisible(w >= 840)
+        self.dock_telemetry.setVisible(w >= 820)
 
     def _on_nav_changed(self, row: int) -> None:
         if 0 <= row < self.pages.count():
             self.pages.setCurrentIndex(row)
             item = self.nav_list.item(row)
             if item is not None:
-                self.header_title.setText(item.text())
+                title = item.data(Qt.ItemDataRole.UserRole) or item.text()
+                self.header_title.setText(str(title))
             self._refresh_active_page()
 
     def _on_toggle_tracking(self) -> None:
@@ -412,7 +436,7 @@ class MainWindow(QMainWindow):
 
         self._update_kpis(today_stats, activity_state)
         self._update_top_apps(app_usage, current_app)
-        self._update_tracking_controls(state, hook_healthy, last_error)
+        self._update_tracking_controls(state, hook_healthy, last_error, today_stats)
         if self.tray_controller is not None:
             self.tray_controller.refresh()
 
@@ -427,8 +451,8 @@ class MainWindow(QMainWindow):
             display_summary = "No displays detected"
 
         self.system_strip_label.setText(
-            f"Displays: {display_summary}  •  DPI: {self._dpi_mode}  •  "
-            f"Storage: {db_msg}  •  Mouse-active time reflects pointer input, not productivity."
+            f"DISPLAYS: {display_summary}  //  DPI: {self._dpi_mode.upper()}  //  "
+            f"STORAGE: {db_msg.upper()}  //  Mouse-active measures input, not productivity"
         )
 
         status_prefix = "DB OK" if healthy else "DB ERROR"
@@ -471,7 +495,7 @@ class MainWindow(QMainWindow):
         ys = [h.distance_px for h in hourly]
 
         self.dashboard_hourly_plot.clear()
-        bars = pg.BarGraphItem(x=xs, height=ys, width=0.6, brush=ACCENT_PRIMARY, pen=None)
+        bars = pg.BarGraphItem(x=xs, height=ys, width=0.6, brush=ACCENT_MINT, pen=None)
         self.dashboard_hourly_plot.addItem(bars)
         self.dashboard_hourly_plot.setXRange(-0.7, 23.7, padding=0)
         peak_val = max(ys, default=0.0)
@@ -538,29 +562,24 @@ class MainWindow(QMainWindow):
         state: TrackingState,
         hook_healthy: bool,
         last_error: str | None,
+        stats: DailyStats,
     ) -> None:
         has_service = self._tracking_service is not None
         self.toggle_tracking_button.setEnabled(has_service)
         self.stop_tracking_button.setEnabled(has_service and state != TrackingState.STOPPED)
+        self.dock_telemetry.setText(f"{stats.total_distance_px:,.0f} px // {stats.total_clicks:,} clicks")
 
         if last_error:
-            self.tracking_pill.setText("Error")
-            self.tracking_pill.setProperty("state", "error")
+            self.tracking_pill.setText("● ERROR")
         elif state == TrackingState.RUNNING:
-            self.tracking_pill.setText("Tracking Active" if hook_healthy else "Starting...")
-            self.tracking_pill.setProperty("state", "running")
+            self.tracking_pill.setText("● TRACKING ACTIVE" if hook_healthy else "● STARTING")
             self.toggle_tracking_button.setText("Pause Tracking")
         elif state == TrackingState.PAUSED:
-            self.tracking_pill.setText("Paused")
-            self.tracking_pill.setProperty("state", "paused")
+            self.tracking_pill.setText("● PAUSED")
             self.toggle_tracking_button.setText("Resume Tracking")
         else:
-            self.tracking_pill.setText("Stopped")
-            self.tracking_pill.setProperty("state", "stopped")
+            self.tracking_pill.setText("● STOPPED")
             self.toggle_tracking_button.setText("Start Tracking")
-
-        self.tracking_pill.style().unpolish(self.tracking_pill)
-        self.tracking_pill.style().polish(self.tracking_pill)
 
     def restore_from_tray(self) -> None:
         """Restore and raise the main window from the system tray."""
