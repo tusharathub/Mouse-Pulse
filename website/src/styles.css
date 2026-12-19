@@ -387,7 +387,7 @@ button {
 .hero-window-mockup {
   position: relative;
   z-index: 2;
-  background: #061013;
+  background: var(--ivory);
   border: 1.5px solid var(--charcoal);
   box-shadow: 12px 12px 0 rgba(37, 37, 31, 0.18), 0 28px 60px rgba(37, 37, 31, 0.22);
 }
@@ -810,7 +810,7 @@ button {
 }
 
 .showcase-frame {
-  background: #061013;
+  background: var(--ivory);
   border: 1.5px solid var(--charcoal);
   box-shadow: 10px 10px 0 var(--charcoal);
   overflow: hidden;

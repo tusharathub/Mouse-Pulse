@@ -1,4 +1,4 @@
-"""Frameless obsidian-mint startup splash screen for MousePulse."""
+"""Frameless Warm Ivory & Charcoal startup splash screen for MousePulse."""
 
 from __future__ import annotations
 
@@ -17,12 +17,12 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from mousepulse.ui.theme import ACCENT_MINT, BG_SURFACE
+from mousepulse.ui.theme import ACCENT_TERRACOTTA, BG_CANVAS, BG_CHARCOAL
 from mousepulse.ui.widgets import CrosshairDivider
 
 
 def render_splash_emblem(logical_size: int = 44) -> QPixmap:
-    """Render a HiDPI obsidian-and-mint MousePulse cursor emblem."""
+    """Render a HiDPI charcoal, ivory, and terracotta MousePulse cursor emblem."""
     scale = 2
     px = logical_size * scale
     pixmap = QPixmap(px, px)
@@ -32,10 +32,10 @@ def render_splash_emblem(logical_size: int = 44) -> QPixmap:
     painter.setRenderHint(QPainter.RenderHint.Antialiasing)
 
     s = float(px)
-    margin = s * 0.06
-    radius = s * 0.22
-    painter.setBrush(QColor(BG_SURFACE))
-    painter.setPen(QPen(QColor(ACCENT_MINT), max(2.0, s * 0.04)))
+    margin = s * 0.04
+    radius = s * 0.16
+    painter.setBrush(QColor(BG_CHARCOAL))
+    painter.setPen(Qt.PenStyle.NoPen)
     painter.drawRoundedRect(
         margin,
         margin,
@@ -46,22 +46,22 @@ def render_splash_emblem(logical_size: int = 44) -> QPixmap:
     )
 
     cursor_points = [
-        (0.28, 0.21),
-        (0.28, 0.71),
-        (0.42, 0.57),
-        (0.51, 0.77),
-        (0.61, 0.72),
-        (0.51, 0.53),
-        (0.68, 0.50),
+        (0.29, 0.21),
+        (0.29, 0.71),
+        (0.43, 0.57),
+        (0.52, 0.77),
+        (0.62, 0.72),
+        (0.52, 0.53),
+        (0.69, 0.50),
     ]
     poly = QPolygonF([QPointF(x * s, y * s) for x, y in cursor_points])
-    painter.setBrush(QColor("#e7f7ed"))
+    painter.setBrush(QColor(BG_CANVAS))
     painter.setPen(Qt.PenStyle.NoPen)
     painter.drawPolygon(poly)
 
-    dot_d = s * 0.24
-    painter.setBrush(QColor(ACCENT_MINT))
-    painter.setPen(QPen(QColor(BG_SURFACE), max(2.0, s * 0.045)))
+    dot_d = s * 0.22
+    painter.setBrush(QColor(ACCENT_TERRACOTTA))
+    painter.setPen(QPen(QColor(BG_CHARCOAL), max(2.0, s * 0.045)))
     painter.drawEllipse(int(s * 0.64), int(s * 0.64), int(dot_d), int(dot_d))
     painter.end()
 

@@ -53,7 +53,7 @@ class SettingsPage(QWidget):
         layout.setSpacing(14)
 
         prefs_card = QFrame(self)
-        prefs_card.setObjectName("KpiCard")
+        prefs_card.setObjectName("SurfaceCard")
         prefs_layout = QVBoxLayout(prefs_card)
         prefs_layout.setContentsMargins(18, 16, 18, 16)
         prefs_layout.setSpacing(12)
@@ -112,7 +112,7 @@ class SettingsPage(QWidget):
         layout.addWidget(prefs_card)
 
         data_card = QFrame(self)
-        data_card.setObjectName("KpiCard")
+        data_card.setObjectName("SurfaceCard")
         data_layout = QVBoxLayout(data_card)
         data_layout.setContentsMargins(18, 16, 18, 16)
         data_layout.setSpacing(12)
