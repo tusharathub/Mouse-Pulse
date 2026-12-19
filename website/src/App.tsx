@@ -1,444 +1,491 @@
-import { useRef, useState } from "react";
+import { useState } from "react";
 import {
   AnimatePresence,
   MotionConfig,
   motion,
   useMotionValue,
   useSpring,
+  useTransform,
 } from "framer-motion";
+import { ArrowDown, ArrowUpRight, Download, Menu, X } from "lucide-react";
+import MotionLab from "./components/MotionLab";
 import {
-  Activity,
-  AppWindow,
-  Download,
-  Monitor,
-  MousePointer2,
-  ShieldCheck,
-} from "lucide-react";
+  APP_VIEWS,
+  CAPABILITIES,
+  FAQS,
+  INSTALLER_URL,
+  PORTABLE_URL,
+  RELEASES_URL,
+  REPO_URL,
+} from "./data/mousepulseData";
 
-const REPO_URL = "https://github.com/tusharathub/Mouse-Pulse";
-const INSTALLER_URL = `${REPO_URL}/releases/latest/download/MousePulse-Setup-0.1.0.exe`;
-const PORTABLE_URL = `${REPO_URL}/releases/latest/download/MousePulse-win64-portable.zip`;
-
-interface ClickRipple {
-  id: number;
-  x: number;
-  y: number;
-}
-
-const FEATURES = [
-  {
-    code: "01 // TRACKING",
-    icon: MousePointer2,
-    title: "System-Wide Pixel Distance",
-    description:
-      "Captures cursor movement via Windows low-level hooks and calculates Euclidean pixel distance across browsers, IDEs, design tools, and File Explorer.",
-  },
-  {
-    code: "02 // DISPLAYS",
-    icon: Monitor,
-    title: "Multi-Monitor & DPI Aware",
-    description:
-      "Handles virtual desktop coordinates (including negative coordinates), mixed display resolutions, and Per-Monitor V2 DPI scaling cleanly.",
-  },
-  {
-    code: "03 // ANALYTICS",
-    icon: Activity,
-    title: "Clicks, Scrolls & Idle Engine",
-    description:
-      "Breaks down left/right/middle clicks, wheel events, hourly charts, daily/weekly/monthly reports, and active vs. idle time.",
-  },
-  {
-    code: "04 // APPS",
-    icon: AppWindow,
-    title: "Foreground App Usage",
-    description:
-      "Tracks foreground duration and mouse-active time per application (process & app name only) with CSV export and retention controls.",
-  },
+const PRIVACY_CLAIMS = [
+  "01 // 100% LOCAL SQLITE STORAGE IN %LOCALAPPDATA%\\MOUSEPULSE",
+  "02 // ZERO KEYSTROKES, PASSWORDS, OR CLIPBOARD CAPTURE",
+  "03 // ZERO SCREENSHOTS, DOCUMENT TITLES, OR URLS LOGGED",
+  "04 // VISIBLE TRAY STATUS, PAUSE, STOP & ONE-CLICK WIPE",
 ];
-
-const PRIVACY_POINTS = [
-  <>
-    All metrics live locally in <code>%LOCALAPPDATA%\MousePulse\mousepulse.db</code>.
-  </>,
-  <>
-    <strong>Zero keystrokes</strong>, typed text, clipboard contents, or screenshots are ever
-    recorded.
-  </>,
-  <>
-    <strong>No document titles or URLs</strong> are collected by default, and raw pointer coordinates
-    are not stored.
-  </>,
-  <>Visible system tray status with instant Pause, Stop, CSV Export, and Clear All Data.</>,
-];
-
-function CrosshairDivider() {
-  return (
-    <div className="divider" aria-hidden="true">
-      <motion.span
-        initial={{ opacity: 0, rotate: -45 }}
-        whileInView={{ opacity: 1, rotate: 0 }}
-        viewport={{ once: true, amount: 0.5 }}
-        transition={{ duration: 0.35 }}
-      >
-        +
-      </motion.span>
-      <motion.div
-        className="divider-line"
-        initial={{ scaleX: 0 }}
-        whileInView={{ scaleX: 1 }}
-        viewport={{ once: true, amount: 0.5 }}
-        transition={{ duration: 0.55, ease: "easeOut" }}
-      />
-      <motion.span
-        initial={{ opacity: 0, rotate: 45 }}
-        whileInView={{ opacity: 1, rotate: 0 }}
-        viewport={{ once: true, amount: 0.5 }}
-        transition={{ duration: 0.35 }}
-      >
-        +
-      </motion.span>
-    </div>
-  );
-}
-
-function TelemetryPlayground() {
-  const cardRef = useRef<HTMLDivElement>(null);
-  const lastPos = useRef<{ x: number; y: number } | null>(null);
-  const rippleId = useRef(0);
-
-  const [distancePx, setDistancePx] = useState(0);
-  const [clicks, setClicks] = useState(0);
-  const [events, setEvents] = useState(0);
-  const [ripples, setRipples] = useState<ClickRipple[]>([]);
-
-  const pointerX = useMotionValue(180);
-  const pointerY = useMotionValue(140);
-  const smoothX = useSpring(pointerX, { stiffness: 260, damping: 24 });
-  const smoothY = useSpring(pointerY, { stiffness: 260, damping: 24 });
-
-  const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
-    const rect = cardRef.current?.getBoundingClientRect();
-    if (!rect) return;
-    const x = e.clientX - rect.left;
-    const y = e.clientY - rect.top;
-    pointerX.set(x);
-    pointerY.set(y);
-
-    if (lastPos.current) {
-      const dx = x - lastPos.current.x;
-      const dy = y - lastPos.current.y;
-      const step = Math.hypot(dx, dy);
-      if (step > 0.5) {
-        setDistancePx((prev) => prev + step);
-        setEvents((prev) => prev + 1);
-      }
-    }
-    lastPos.current = { x, y };
-  };
-
-  const handleMouseLeave = () => {
-    lastPos.current = null;
-  };
-
-  const handleClick = (e: React.MouseEvent<HTMLDivElement>) => {
-    const rect = cardRef.current?.getBoundingClientRect();
-    if (!rect) return;
-    const x = e.clientX - rect.left;
-    const y = e.clientY - rect.top;
-    const id = ++rippleId.current;
-    setClicks((prev) => prev + 1);
-    setRipples((prev) => [...prev.slice(-4), { id, x, y }]);
-    window.setTimeout(() => {
-      setRipples((prev) => prev.filter((item) => item.id !== id));
-    }, 650);
-  };
-
-  return (
-    <motion.div
-      ref={cardRef}
-      className="demo-card"
-      onMouseMove={handleMouseMove}
-      onMouseLeave={handleMouseLeave}
-      onClick={handleClick}
-      initial={{ opacity: 0, y: 24 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.55, delay: 0.15 }}
-      whileHover={{ borderColor: "#ff4d5a" }}
-    >
-      <div className="demo-grid-bg" />
-      <motion.div className="demo-orb" style={{ left: smoothX, top: smoothY }} />
-
-      <AnimatePresence>
-        {ripples.map((r) => (
-          <motion.div
-            key={r.id}
-            className="demo-pulse-ring"
-            style={{ left: r.x, top: r.y }}
-            initial={{ scale: 0.5, opacity: 0.95 }}
-            animate={{ scale: 3.4, opacity: 0 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.6, ease: "easeOut" }}
-          />
-        ))}
-      </AnimatePresence>
-
-      <div className="demo-header">
-        <span>LIVE TELEMETRY PREVIEW</span>
-        <span className="demo-pill">ACTIVE</span>
-      </div>
-
-      <div className="demo-hint">Move or click inside this card to test Euclidean tracking</div>
-
-      <div className="demo-stats">
-        <div className="demo-stat">
-          <div className="demo-stat-label">Distance</div>
-          <div className="demo-stat-value accent">{distancePx.toFixed(1)} px</div>
-        </div>
-        <div className="demo-stat">
-          <div className="demo-stat-label">Clicks</div>
-          <div className="demo-stat-value">{clicks}</div>
-        </div>
-        <div className="demo-stat">
-          <div className="demo-stat-label">Events</div>
-          <div className="demo-stat-value">{events}</div>
-        </div>
-        <div className="demo-stat">
-          <div className="demo-stat-label">Storage</div>
-          <div className="demo-stat-value">SQLite</div>
-        </div>
-      </div>
-    </motion.div>
-  );
-}
 
 export default function App() {
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [activeViewId, setActiveViewId] = useState<string>(APP_VIEWS[0].id);
+  const [openFaqIndex, setOpenFaqIndex] = useState<number | null>(0);
+
+  const activeView = APP_VIEWS.find((v) => v.id === activeViewId) ?? APP_VIEWS[0];
+
+  // Subtle pointer parallax on the Hero desktop application stage
+  const mouseRatioX = useMotionValue(0);
+  const mouseRatioY = useMotionValue(0);
+  const smoothRatioX = useSpring(mouseRatioX, { stiffness: 120, damping: 24 });
+  const smoothRatioY = useSpring(mouseRatioY, { stiffness: 120, damping: 24 });
+  const frameOffsetX = useTransform(smoothRatioX, [-0.5, 0.5], [-10, 10]);
+  const frameOffsetY = useTransform(smoothRatioY, [-0.5, 0.5], [-8, 8]);
+  const archOffsetX = useTransform(smoothRatioX, [-0.5, 0.5], [14, -14]);
+  const archOffsetY = useTransform(smoothRatioY, [-0.5, 0.5], [10, -10]);
+
+  const handleHeroPointerMove = (e: React.PointerEvent<HTMLElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    mouseRatioX.set((e.clientX - rect.left) / rect.width - 0.5);
+    mouseRatioY.set((e.clientY - rect.top) / rect.height - 0.5);
+  };
+
+  const handleHeroPointerLeave = () => {
+    mouseRatioX.set(0);
+    mouseRatioY.set(0);
+  };
+
   return (
     <MotionConfig reducedMotion="user">
-      <motion.header
-        className="site-header"
-        initial={{ y: -24, opacity: 0 }}
-        animate={{ y: 0, opacity: 1 }}
-        transition={{ duration: 0.4 }}
-      >
-        <div className="container header-inner">
-          <a className="brand" href="#">
-            <img src={`${import.meta.env.BASE_URL}favicon.svg`} alt="MousePulse icon" />
-            <span>MousePulse</span>
-            <span className="brand-version">v0.1.0</span>
+      {/* Sticky Studio Navigation (Contra Bureau inspired) */}
+      <header className="studio-nav">
+        <div className="wrap nav-bar">
+          <a className="nav-brand" href="#top">
+            <span className="nav-monogram">MP</span>
+            <span className="nav-word">MousePulse</span>
           </a>
+
+          <div className="nav-edition">EDITION 01 // WIN 10 &amp; 11 // V0.1.0</div>
+
           <nav className="nav-links" aria-label="Primary">
-            <a href="#features">Features</a>
-            <a href="#privacy">Privacy</a>
+            <a href="#telemetry">Engine</a>
+            <a href="#interface">Interface</a>
+            <a href="#capabilities">Capabilities</a>
             <a href="#download">Download</a>
-            <a href={REPO_URL} target="_blank" rel="noopener noreferrer">
-              GitHub
-            </a>
           </nav>
+
+          <button
+            type="button"
+            className="nav-menu-btn"
+            aria-expanded={mobileMenuOpen}
+            aria-label="Toggle navigation menu"
+            onClick={() => setMobileMenuOpen((prev) => !prev)}
+          >
+            {mobileMenuOpen ? <X size={15} /> : <Menu size={15} />}
+          </button>
         </div>
-      </motion.header>
 
-      <main className="container">
-        <section className="hero">
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.5 }}
-          >
-            <div className="eyebrow">
-              <motion.span
-                className="eyebrow-dot"
-                animate={{ scale: [1, 1.35, 1], opacity: [0.8, 1, 0.8] }}
-                transition={{ duration: 2, repeat: Infinity, ease: "easeInOut" }}
-              />
-              <span>WINDOWS 10 &amp; 11 • 100% LOCAL SQLITE</span>
-            </div>
-
-            <h1>
-              Every pixel your cursor travels, <span>measured locally.</span>
-            </h1>
-
-            <p className="hero-lead">
-              MousePulse runs quietly in your Windows system tray, measuring system-wide cursor
-              pixel distance, clicks, scrolls, active vs. idle time, and foreground application
-              usage—without browser extensions or cloud telemetry.
-            </p>
-
-            <div className="cta-row">
-              <motion.a
-                className="btn btn-primary"
-                href={INSTALLER_URL}
-                whileHover={{ y: -2, scale: 1.02 }}
-                whileTap={{ scale: 0.98 }}
-                transition={{ type: "spring", stiffness: 400, damping: 24 }}
-              >
-                <Download size={17} />
-                <span>Download Installer (.exe)</span>
-              </motion.a>
-
-              <motion.a
-                className="btn btn-secondary"
-                href={PORTABLE_URL}
-                whileHover={{ y: -2 }}
-                whileTap={{ scale: 0.98 }}
-              >
-                <span>Portable ZIP (64-bit)</span>
-              </motion.a>
-            </div>
-
-            <div className="hero-meta">
-              Windows 10 / 11 (x64) • No Python required •{" "}
-              <a href={`${REPO_URL}/releases`} target="_blank" rel="noopener noreferrer">
-                GitHub Releases
+        <AnimatePresence>
+          {mobileMenuOpen && (
+            <motion.nav
+              className="mobile-drawer"
+              aria-label="Mobile navigation"
+              initial={{ height: 0, opacity: 0 }}
+              animate={{ height: "auto", opacity: 1 }}
+              exit={{ height: 0, opacity: 0 }}
+              transition={{ duration: 0.22 }}
+            >
+              <a href="#telemetry" onClick={() => setMobileMenuOpen(false)}>
+                01 // Engine Lab
               </a>
-            </div>
-          </motion.div>
+              <a href="#interface" onClick={() => setMobileMenuOpen(false)}>
+                02 // Desktop Interface
+              </a>
+              <a href="#capabilities" onClick={() => setMobileMenuOpen(false)}>
+                03 // Capabilities &amp; Privacy
+              </a>
+              <a href="#download" onClick={() => setMobileMenuOpen(false)}>
+                04 // Download for Windows
+              </a>
+            </motion.nav>
+          )}
+        </AnimatePresence>
+      </header>
 
-          <TelemetryPlayground />
-        </section>
+      <main id="top">
+        {/* SECTION 1 — EDITORIAL HERO + REAL WINDOWS APP MOCKUP */}
+        <section
+          className="hero-section"
+          onPointerMove={handleHeroPointerMove}
+          onPointerLeave={handleHeroPointerLeave}
+        >
+          <div className="wrap">
+            <motion.div
+              className="masthead-wrap"
+              initial={{ opacity: 0, y: 24 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
+            >
+              <h1 className="masthead-title">MOUSEPULSE</h1>
+              <span className="masthead-vertical">Utility v0.1.0</span>
+            </motion.div>
 
-        <CrosshairDivider />
+            <div className="hero-grid">
+              <motion.div
+                initial={{ opacity: 0, y: 22 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.55, delay: 0.1 }}
+              >
+                <p className="hero-editorial-copy">
+                  A local-first Windows desktop utility measuring <u>pixel distance</u>,{" "}
+                  <u>click cadence</u>, and <u>app focus</u> across every screen.
+                </p>
 
-        <section id="features">
-          <motion.div
-            className="section-head"
-            initial={{ opacity: 0, y: 16 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true, amount: 0.4 }}
-            transition={{ duration: 0.4 }}
-          >
-            <p className="section-label">Core Capabilities</p>
-            <h2>Built for accuracy across multi-monitor Windows setups</h2>
-          </motion.div>
+                <p className="hero-subcopy">
+                  Runs quietly in your system tray without browser extensions, keylogging,
+                  screenshots, or cloud telemetry. Every coordinate stays in your RAM and flushes
+                  as clean SQLite statistics.
+                </p>
 
-          <div className="grid">
-            {FEATURES.map((feature, index) => {
-              const Icon = feature.icon;
-              return (
-                <motion.article
-                  key={feature.code}
-                  className="card"
-                  initial={{ opacity: 0, y: 22 }}
-                  whileInView={{ opacity: 1, y: 0 }}
-                  viewport={{ once: true, amount: 0.2 }}
-                  transition={{ duration: 0.4, delay: index * 0.08 }}
-                  whileHover={{ y: -4 }}
+                <div className="hero-actions">
+                  <motion.a
+                    href={INSTALLER_URL}
+                    className="btn-outline-pill"
+                    whileHover={{ scale: 1.02 }}
+                    whileTap={{ scale: 0.98 }}
+                  >
+                    <Download size={15} />
+                    <span>Download for Windows</span>
+                  </motion.a>
+                  <a href={PORTABLE_URL} className="btn-text-link">
+                    Portable ZIP (x64)
+                  </a>
+                </div>
+
+                <div className="hero-specs-strip">
+                  <div>
+                    PLATFORM
+                    <strong>Windows 10 / 11 (64-bit)</strong>
+                  </div>
+                  <div>
+                    DATABASE
+                    <strong>Local SQLite (WAL)</strong>
+                  </div>
+                </div>
+              </motion.div>
+
+              {/* Art-directed layered product window + architectural wireframe */}
+              <motion.div
+                className="hero-stage"
+                initial={{ opacity: 0, y: 28 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.65, delay: 0.18, ease: [0.22, 1, 0.36, 1] }}
+              >
+                <motion.div
+                  className="hero-arch-backdrop"
+                  style={{ x: archOffsetX, y: archOffsetY }}
+                  aria-hidden="true"
                 >
-                  <div className="card-top">
-                    <span>{feature.code}</span>
-                    <span>+</span>
+                  {/* Poster 1 inspired geometric wireframe */}
+                  <svg viewBox="0 0 200 200" className="hero-wireframe-svg">
+                    <ellipse
+                      cx="100"
+                      cy="100"
+                      rx="76"
+                      ry="32"
+                      fill="none"
+                      stroke="#A4A18A"
+                      strokeWidth="0.9"
+                    />
+                    <ellipse
+                      cx="100"
+                      cy="100"
+                      rx="76"
+                      ry="54"
+                      transform="rotate(24 100 100)"
+                      fill="none"
+                      stroke="#77765D"
+                      strokeWidth="0.9"
+                    />
+                    <ellipse
+                      cx="100"
+                      cy="100"
+                      rx="76"
+                      ry="44"
+                      transform="rotate(-32 100 100)"
+                      fill="none"
+                      stroke="#B66B4D"
+                      strokeWidth="1.05"
+                    />
+                    <circle
+                      cx="100"
+                      cy="100"
+                      r="76"
+                      fill="none"
+                      stroke="#E9E4D8"
+                      strokeOpacity="0.35"
+                      strokeWidth="0.8"
+                    />
+                  </svg>
+                </motion.div>
+
+                <motion.div
+                  className="hero-window-mockup"
+                  style={{ x: frameOffsetX, y: frameOffsetY }}
+                >
+                  <div className="window-chrome">
+                    <div className="window-dots" aria-hidden="true">
+                      <span />
+                      <span />
+                      <span />
+                    </div>
+                    <span>MousePulse v0.1.0 — Dashboard</span>
+                    <span>PER-MONITOR V2</span>
                   </div>
-                  <div className="card-icon">
-                    <Icon size={18} />
-                  </div>
-                  <h3>{feature.title}</h3>
-                  <p>{feature.description}</p>
-                </motion.article>
-              );
-            })}
+                  <img
+                    src={`${import.meta.env.BASE_URL}screenshots/dashboard.png`}
+                    alt="Actual MousePulse desktop dashboard showing daily pixel distance, click totals, active mouse time, hourly bar chart, and top Windows apps"
+                    className="window-img"
+                    width={1830}
+                    height={1170}
+                  />
+                </motion.div>
+
+                <div className="hero-floating-tag">
+                  <strong>ACTUAL DESKTOP CAPTURE</strong>
+                  <span>Captured from PySide6 / PyQtGraph build</span>
+                </div>
+              </motion.div>
+            </div>
+
+            <div className="hero-footer-bar">
+              <div>STORAGE: %LOCALAPPDATA%\MousePulse</div>
+              <a href="#telemetry" className="explore-cue" aria-label="Scroll to interactive engine">
+                <ArrowDown size={16} />
+                <span>Explore</span>
+              </a>
+              <div className="hero-footer-right">ZERO KEYLOGS // ZERO CLOUD UPLOADS</div>
+            </div>
           </div>
         </section>
 
-        <CrosshairDivider />
+        {/* SECTION 2 — BROADSHEET SPLIT & INTERACTIVE MOTION LAB */}
+        <MotionLab />
 
-        <section id="privacy">
-          <motion.div
-            className="section-head"
-            initial={{ opacity: 0, y: 16 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true, amount: 0.4 }}
-            transition={{ duration: 0.4 }}
-          >
-            <p className="section-label">Local-First Guarantee</p>
-            <h2>Your input activity never leaves your PC</h2>
-          </motion.div>
+        {/* SECTION 3 — ACTUAL WINDOWS APPLICATION SHOWCASE */}
+        <section id="interface" className="showcase-section">
+          <div className="wrap">
+            <div className="section-header-row">
+              <div>
+                <div className="section-index">SECTION 03 // PRODUCT SHOWCASE</div>
+                <h2 className="section-display-title">THE WINDOWS INTERFACE</h2>
+              </div>
 
-          <motion.div
-            className="panel"
-            initial={{ opacity: 0, y: 20 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true, amount: 0.25 }}
-            transition={{ duration: 0.45 }}
-          >
-            <h3>Strict Privacy Design</h3>
-            <ul className="privacy-list">
-              {PRIVACY_POINTS.map((point, index) => (
-                <motion.li
-                  key={index}
-                  initial={{ opacity: 0, x: -10 }}
-                  whileInView={{ opacity: 1, x: 0 }}
-                  viewport={{ once: true, amount: 0.4 }}
-                  transition={{ duration: 0.3, delay: index * 0.07 }}
+              <div className="view-tabs" role="tablist" aria-label="Application screens">
+                {APP_VIEWS.map((view) => {
+                  const isActive = view.id === activeView.id;
+                  return (
+                    <button
+                      key={view.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={isActive}
+                      className={`view-tab-btn${isActive ? " active" : ""}`}
+                      onClick={() => setActiveViewId(view.id)}
+                    >
+                      {view.tabLabel}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="showcase-stage">
+              <div className="showcase-frame">
+                <div className="window-chrome">
+                  <div className="window-dots" aria-hidden="true">
+                    <span />
+                    <span />
+                    <span />
+                  </div>
+                  <span>MousePulse v0.1.0 — {activeView.title}</span>
+                  <span>{activeView.index}</span>
+                </div>
+
+                <AnimatePresence mode="wait">
+                  <motion.img
+                    key={activeView.id}
+                    src={`${import.meta.env.BASE_URL}${activeView.screenshot}`}
+                    alt={activeView.alt}
+                    className="window-img"
+                    width={1830}
+                    height={1170}
+                    initial={{ opacity: 0, y: 8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -6 }}
+                    transition={{ duration: 0.24, ease: "easeOut" }}
+                  />
+                </AnimatePresence>
+              </div>
+
+              <AnimatePresence mode="wait">
+                <motion.aside
+                  key={activeView.id}
+                  className="showcase-caption-col"
+                  initial={{ opacity: 0, y: 12 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -8 }}
+                  transition={{ duration: 0.24 }}
                 >
-                  <ShieldCheck size={17} />
-                  <span>{point}</span>
-                </motion.li>
-              ))}
-            </ul>
-          </motion.div>
+                  <div className="showcase-view-num">{activeView.index}</div>
+                  <h3 className="showcase-view-title">{activeView.title}</h3>
+                  <p className="showcase-view-desc">{activeView.description}</p>
+                  <ul className="showcase-bullets">
+                    {activeView.details.map((item) => (
+                      <li key={item}>{item}</li>
+                    ))}
+                  </ul>
+                </motion.aside>
+              </AnimatePresence>
+            </div>
+          </div>
         </section>
 
-        <CrosshairDivider />
+        {/* SECTION 4 — CAPABILITIES & PRIVACY LEDGER */}
+        <section id="capabilities" className="ledger-section">
+          <div className="wrap">
+            <div className="section-index">SECTION 04 // ENGINEERING &amp; PRIVACY</div>
+            <h2 className="section-display-title">DESIGNED FOR SYSTEM-WIDE PRECISION</h2>
 
-        <section id="download">
-          <motion.div
-            className="section-head"
-            initial={{ opacity: 0, y: 16 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true, amount: 0.4 }}
-            transition={{ duration: 0.4 }}
-          >
-            <p className="section-label">Install</p>
-            <h2>Get MousePulse v0.1.0 for Windows</h2>
-          </motion.div>
+            <div className="ledger-table">
+              {CAPABILITIES.map((cap, idx) => (
+                <motion.article
+                  key={cap.num}
+                  className="capability-row"
+                  initial={{ opacity: 0, y: 14 }}
+                  whileInView={{ opacity: 1, y: 0 }}
+                  viewport={{ once: true, amount: 0.2 }}
+                  transition={{ duration: 0.35, delay: idx * 0.05 }}
+                >
+                  <div className="cap-num">{cap.num} //</div>
+                  <h3 className="cap-title">{cap.title}</h3>
+                  <p className="cap-desc">{cap.description}</p>
+                  <div className="cap-spec">{cap.spec}</div>
+                </motion.article>
+              ))}
+            </div>
 
-          <motion.div
-            className="panel"
-            initial={{ opacity: 0, y: 20 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true, amount: 0.25 }}
-            transition={{ duration: 0.45 }}
-          >
-            <div className="cta-row">
-              <motion.a
-                className="btn btn-primary"
-                href={INSTALLER_URL}
-                whileHover={{ y: -2, scale: 1.02 }}
-                whileTap={{ scale: 0.98 }}
+            <motion.div
+              className="privacy-banner"
+              initial={{ opacity: 0, y: 18 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true, amount: 0.25 }}
+              transition={{ duration: 0.45 }}
+            >
+              <h3>
+                LOCAL BY
+                <br />
+                <span>ARCHITECTURE.</span>
+              </h3>
+              <div className="privacy-pills">
+                {PRIVACY_CLAIMS.map((claim) => (
+                  <div key={claim}>{claim}</div>
+                ))}
+              </div>
+            </motion.div>
+          </div>
+        </section>
+
+        {/* SECTION 5 — DOWNLOAD & ACCORDION FAQ */}
+        <section id="download" className="download-section">
+          <div className="wrap download-grid">
+            <div>
+              <div className="section-index">SECTION 05 // DISTRIBUTION</div>
+              <h2 className="download-title">
+                GET MOUSEPULSE
+                <br />
+                <span>FOR WINDOWS.</span>
+              </h2>
+              <p className="download-note">
+                Install per-user under <code>%LOCALAPPDATA%\Programs\MousePulse</code> with no
+                administrator UAC prompt, or run the portable 64-bit archive directly.
+              </p>
+
+              <div className="hero-actions">
+                <a href={INSTALLER_URL} className="btn-solid-brutal">
+                  <Download size={15} />
+                  <span>MousePulse-Setup-0.1.0.exe</span>
+                </a>
+                <a href={PORTABLE_URL} className="btn-outline-pill">
+                  <span>Portable ZIP</span>
+                  <ArrowUpRight size={14} />
+                </a>
+              </div>
+
+              <a
+                href={RELEASES_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn-text-link"
               >
-                <Download size={17} />
-                <span>Download MousePulse-Setup-0.1.0.exe</span>
-              </motion.a>
-              <motion.a
-                className="btn btn-secondary"
-                href={PORTABLE_URL}
-                whileHover={{ y: -2 }}
-                whileTap={{ scale: 0.98 }}
-              >
-                <span>Download Portable ZIP</span>
-              </motion.a>
+                View all releases &amp; checksums on GitHub
+              </a>
+
+              <div className="smartscreen-editorial">
+                <strong>Windows SmartScreen note:</strong> Because independent builds are not yet
+                signed with an enterprise EV code-signing certificate, Windows may display{" "}
+                <em>&ldquo;Windows protected your PC&rdquo;</em> on first run. Choose{" "}
+                <strong>More info</strong> &rarr; <strong>Run anyway</strong>.
+              </div>
             </div>
-            <p style={{ color: "var(--text-secondary)", margin: 0 }}>
-              Installs per-user under <code>%LOCALAPPDATA%\Programs\MousePulse</code> without
-              requiring administrator privileges.
-            </p>
-            <div className="smartscreen-note">
-              <strong>Windows SmartScreen note:</strong> Because independent releases are not yet
-              signed with an enterprise EV code-signing certificate, Windows may show{" "}
-              <em>"Windows protected your PC"</em> on first launch. Click <strong>More info</strong>{" "}
-              and then <strong>Run anyway</strong> to install.
+
+            <div>
+              <div className="faq-header">FREQUENTLY ASKED QUESTIONS</div>
+              {FAQS.map((item, idx) => {
+                const isOpen = openFaqIndex === idx;
+                return (
+                  <div key={item.question} className="faq-item">
+                    <button
+                      type="button"
+                      className="faq-trigger"
+                      aria-expanded={isOpen}
+                      onClick={() => setOpenFaqIndex(isOpen ? null : idx)}
+                    >
+                      <span>{item.question}</span>
+                      <span className="faq-plus">{isOpen ? "−" : "+"}</span>
+                    </button>
+                    <AnimatePresence initial={false}>
+                      {isOpen && (
+                        <motion.div
+                          className="faq-answer"
+                          initial={{ height: 0, opacity: 0 }}
+                          animate={{ height: "auto", opacity: 1 }}
+                          exit={{ height: 0, opacity: 0 }}
+                          transition={{ duration: 0.24, ease: "easeOut" }}
+                        >
+                          <p>{item.answer}</p>
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
+                  </div>
+                );
+              })}
             </div>
-          </motion.div>
+          </div>
         </section>
       </main>
 
-      <footer className="site-footer">
-        <div className="container footer-inner">
-          <span>MousePulse • Local-first Windows cursor activity tracker</span>
-          <span>
+      <footer className="colophon-footer">
+        <div className="wrap colophon-grid">
+          <span>MOUSEPULSE V0.1.0 &bull; LOCAL-FIRST WINDOWS CURSOR TRACKER</span>
+          <div className="colophon-links">
             <a href={REPO_URL} target="_blank" rel="noopener noreferrer">
-              Source &amp; Releases on GitHub
+              GitHub Repository
             </a>
-          </span>
+            <a href={RELEASES_URL} target="_blank" rel="noopener noreferrer">
+              Releases
+            </a>
+            <a href="#top">Back to Top &uarr;</a>
+          </div>
         </div>
       </footer>
     </MotionConfig>
