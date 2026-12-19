@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from PySide6.QtCore import QSize, Qt
-from PySide6.QtGui import QResizeEvent
+from PySide6.QtGui import QColor, QPainter, QPaintEvent, QResizeEvent
 from PySide6.QtWidgets import (
     QFrame,
     QGridLayout,
@@ -14,6 +14,14 @@ from PySide6.QtWidgets import (
     QSizePolicy,
     QVBoxLayout,
     QWidget,
+)
+
+from mousepulse.ui.theme import (
+    ACCENT_MOSS,
+    ACCENT_TERRACOTTA,
+    BG_SURFACE_ALT,
+    TEXT_PRIMARY,
+    TEXT_SECONDARY,
 )
 
 
@@ -42,6 +50,7 @@ class CrosshairDivider(QWidget):
         line = QFrame(self)
         line.setObjectName("HairlineRule")
         line.setFrameShape(QFrame.Shape.HLine)
+        line.setFrameShadow(QFrame.Shadow.Plain)
 
         right_plus = QLabel("+", self)
         right_plus.setObjectName("CrosshairGlyph")
@@ -197,7 +206,7 @@ class ResponsiveSplitPanel(QWidget):
 
 
 class AppShareRow(QWidget):
-    """Single ranked application row with name, durations, and proportional mint bar."""
+    """Single ranked application row with name, durations, and proportional terracotta bar."""
 
     def __init__(
         self,
@@ -216,12 +225,12 @@ class AppShareRow(QWidget):
         top.setSpacing(8)
 
         name_lbl = QLabel(app_name, self)
-        name_lbl.setStyleSheet("font-size: 13px; font-weight: 500; color: #e7f7ed;")
+        name_lbl.setStyleSheet(f"font-size: 13px; font-weight: 600; color: {TEXT_PRIMARY};")
         name_lbl.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
 
         dur_lbl = QLabel(duration_text, self)
         dur_lbl.setStyleSheet(
-            'font-family: "Cascadia Mono", "Consolas", monospace; font-size: 11px; color: #88aba3;'
+            f'font-family: "Cascadia Mono", "Consolas", monospace; font-size: 11px; color: {TEXT_SECONDARY};'
         )
         dur_lbl.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
 
@@ -236,3 +245,34 @@ class AppShareRow(QWidget):
 
         layout.addLayout(top)
         layout.addWidget(bar)
+
+
+class ActivityBalanceBar(QWidget):
+    """Dual-segment terracotta vs. moss bar showing real active vs. awake-idle ratio."""
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self._active_ratio = 0.0
+        self._has_data = False
+        self.setFixedHeight(8)
+
+    def set_ratio(self, active_seconds: float, idle_seconds: float) -> None:
+        total = max(0.0, active_seconds) + max(0.0, idle_seconds)
+        if total <= 0.0:
+            self._has_data = False
+            self._active_ratio = 0.0
+        else:
+            self._has_data = True
+            self._active_ratio = max(0.0, min(1.0, active_seconds / total))
+        self.update()
+
+    def paintEvent(self, event: QPaintEvent) -> None:
+        painter = QPainter(self)
+        w = float(self.width())
+        h = float(self.height())
+        if not self._has_data:
+            painter.fillRect(0, 0, int(w), int(h), QColor(BG_SURFACE_ALT))
+            return
+        active_w = int(round(w * self._active_ratio))
+        painter.fillRect(0, 0, active_w, int(h), QColor(ACCENT_TERRACOTTA))
+        painter.fillRect(active_w, 0, max(0, int(w) - active_w), int(h), QColor(ACCENT_MOSS))

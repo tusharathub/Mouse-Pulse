@@ -26,8 +26,8 @@ def _render_png(size: int) -> bytes:
     border = max(1.0, s * 0.0625)
     radius = s * 0.22
 
-    painter.setBrush(QColor("#0f172a"))
-    painter.setPen(QPen(QColor("#3b82f6"), border))
+    painter.setBrush(QColor("#25251F"))
+    painter.setPen(QPen(QColor("#A4A18A"), max(1.0, border * 0.75)))
     painter.drawRoundedRect(
         margin,
         margin,
@@ -37,7 +37,7 @@ def _render_png(size: int) -> bytes:
         radius,
     )
 
-    # Stylized cursor pointer scaled to icon resolution
+    # Stylized ivory cursor pointer scaled to icon resolution
     pts = [
         (0.28, 0.22),
         (0.28, 0.70),
@@ -48,16 +48,16 @@ def _render_png(size: int) -> bytes:
         (0.67, 0.50),
     ]
     poly = QPolygonF([QPointF(x * s, y * s) for x, y in pts])
-    painter.setBrush(QColor("#f8fafc"))
+    painter.setBrush(QColor("#E9E4D8"))
     painter.setPen(Qt.PenStyle.NoPen)
     painter.drawPolygon(poly)
 
-    # Active green indicator dot
-    dot_d = s * 0.28
+    # Active terracotta indicator dot
+    dot_d = s * 0.26
     dot_x = s * 0.63
     dot_y = s * 0.63
-    painter.setBrush(QColor("#22c55e"))
-    painter.setPen(QPen(QColor("#0f172a"), max(1.0, s * 0.045)))
+    painter.setBrush(QColor("#B95538"))
+    painter.setPen(QPen(QColor("#25251F"), max(1.0, s * 0.045)))
     painter.drawEllipse(int(dot_x), int(dot_y), int(dot_d), int(dot_d))
     painter.end()
 

@@ -1,4 +1,4 @@
-"""PySide6 main window shell, Ethiack-inspired obsidian/mint UI, and background lifecycle."""
+"""PySide6 main window shell, broadsheet editorial UI, and background lifecycle."""
 
 from __future__ import annotations
 
@@ -7,11 +7,12 @@ import time
 from datetime import date
 
 import pyqtgraph as pg
-from PySide6.QtCore import Qt, QTimer
+from PySide6.QtCore import QEasingCurve, QPropertyAnimation, Qt, QTimer
 from PySide6.QtGui import QCloseEvent, QHideEvent, QResizeEvent, QShowEvent
 from PySide6.QtWidgets import (
     QApplication,
     QFrame,
+    QGraphicsOpacityEffect,
     QHBoxLayout,
     QLabel,
     QListView,
@@ -36,9 +37,10 @@ from mousepulse.core.models import (
 from mousepulse.core.service import TrackingService
 from mousepulse.storage.repository import StatsRepository
 from mousepulse.ui.pages import AppsPage, ChartsPage, HistoryPage, SettingsPage
-from mousepulse.ui.theme import ACCENT_MINT, APP_STYLESHEET, style_plot_widget
+from mousepulse.ui.theme import ACCENT_TERRACOTTA, APP_STYLESHEET, style_plot_widget
 from mousepulse.ui.tray import MousePulseTrayController, create_app_icon
 from mousepulse.ui.widgets import (
+    ActivityBalanceBar,
     AppShareRow,
     CrosshairDivider,
     KpiCard,
@@ -50,11 +52,11 @@ from mousepulse.ui.widgets import (
 logger = logging.getLogger("mousepulse.ui.main_window")
 
 _NAV_ITEMS: tuple[tuple[str, str], ...] = (
-    ("dashboard.view", "Dashboard"),
-    ("charts.view", "Activity Charts"),
-    ("apps.view", "Applications"),
-    ("history.view", "History"),
-    ("settings.view", "Settings"),
+    ("01  DASHBOARD", "Dashboard"),
+    ("02  CHARTS", "Activity Charts"),
+    ("03  APPLICATIONS", "Applications"),
+    ("04  HISTORY", "History"),
+    ("05  SETTINGS", "Settings"),
 )
 
 
@@ -81,6 +83,7 @@ class MainWindow(QMainWindow):
         self._last_health_check_mono = 0.0
         self._cached_db_health: tuple[bool, str] = (True, "SQLite WAL (ok)")
         self._last_top_apps_sig: tuple[tuple[str, str, int], ...] = ()
+        self._page_fade_anim: QPropertyAnimation | None = None
         self._force_quit = False
         self._cleaned_up = False
 
@@ -118,57 +121,126 @@ class MainWindow(QMainWindow):
 
     def _build_ui(self) -> None:
         root = QWidget(self)
-        root_layout = QVBoxLayout(root)
+        root_layout = QHBoxLayout(root)
         root_layout.setContentsMargins(0, 0, 0, 0)
         root_layout.setSpacing(0)
 
-        # 1. Top Monospace Navigation Bar (Ethiack-inspired top route strip)
-        self._top_nav_bar = QFrame(root)
+        # 1. Left Broadsheet Charcoal Sidebar (matches website MotionLab dark column)
+        self._sidebar = QFrame(root)
+        self._sidebar.setObjectName("StudioSidebar")
+        self._sidebar.setFixedWidth(224)
+        side_layout = QVBoxLayout(self._sidebar)
+        side_layout.setContentsMargins(16, 18, 16, 16)
+        side_layout.setSpacing(14)
+
+        brand_row = QHBoxLayout()
+        brand_row.setContentsMargins(0, 0, 0, 0)
+        brand_row.setSpacing(10)
+
+        monogram = QLabel("MP", self._sidebar)
+        monogram.setObjectName("SidebarMonogram")
+        monogram.setFixedSize(30, 30)
+        monogram.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        brand_row.addWidget(monogram)
+
+        brand_col = QVBoxLayout()
+        brand_col.setContentsMargins(0, 0, 0, 0)
+        brand_col.setSpacing(1)
+        brand_title = QLabel("MousePulse", self._sidebar)
+        brand_title.setObjectName("SidebarBrandTitle")
+        brand_sub = QLabel(f"EDITION 01 • V{self._config.version}", self._sidebar)
+        brand_sub.setObjectName("SidebarBrandSub")
+        brand_col.addWidget(brand_title)
+        brand_col.addWidget(brand_sub)
+        brand_row.addLayout(brand_col, stretch=1)
+        side_layout.addLayout(brand_row)
+
+        top_rule = QFrame(self._sidebar)
+        top_rule.setObjectName("SidebarRule")
+        top_rule.setFrameShape(QFrame.Shape.HLine)
+        side_layout.addWidget(top_rule)
+
+        self._top_nav_bar = QFrame(self._sidebar)
         self._top_nav_bar.setObjectName("TopNavBar")
-        top_nav_layout = QHBoxLayout(self._top_nav_bar)
-        top_nav_layout.setContentsMargins(18, 0, 18, 0)
-        top_nav_layout.setSpacing(12)
+        nav_wrap = QVBoxLayout(self._top_nav_bar)
+        nav_wrap.setContentsMargins(0, 0, 0, 0)
+        nav_wrap.setSpacing(0)
 
         self.nav_list = QListWidget(self._top_nav_bar)
         self.nav_list.setObjectName("TopNavList")
-        self.nav_list.setFlow(QListView.Flow.LeftToRight)
-        self.nav_list.setWrapping(False)
+        self.nav_list.setFlow(QListView.Flow.TopToBottom)
         self.nav_list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.nav_list.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self.nav_list.setFixedHeight(38)
+        self.nav_list.setFixedHeight(255)
         for tab_slug, full_title in _NAV_ITEMS:
             item = QListWidgetItem(tab_slug)
             item.setData(Qt.ItemDataRole.UserRole, full_title)
             self.nav_list.addItem(item)
         self.nav_list.setCurrentRow(0)
-        top_nav_layout.addWidget(self.nav_list, stretch=1)
+        nav_wrap.addWidget(self.nav_list)
+        side_layout.addWidget(self._top_nav_bar)
 
-        self.privacy_tag = QLabel("LOCAL-FIRST // ZERO KEYLOGS", self._top_nav_bar)
-        self.privacy_tag.setObjectName("PrivacyMonoTag")
-        top_nav_layout.addWidget(self.privacy_tag)
-        root_layout.addWidget(self._top_nav_bar)
+        side_layout.addStretch(1)
 
-        # 2. Hero Page Title + Crosshair Hairline Divider
-        hero_wrap = QWidget(root)
+        # Live Sidebar Ledger & Tracking Controls
+        self.mint_dock = QFrame(self._sidebar)
+        self.mint_dock.setObjectName("SidebarLedgerBox")
+        dock_layout = QVBoxLayout(self.mint_dock)
+        dock_layout.setContentsMargins(12, 12, 12, 12)
+        dock_layout.setSpacing(8)
+
+        self.tracking_pill = QLabel("● STOPPED", self.mint_dock)
+        self.tracking_pill.setObjectName("DockStateText")
+        dock_layout.addWidget(self.tracking_pill)
+
+        self.dock_telemetry = QLabel("0 px • 0 clicks", self.mint_dock)
+        self.dock_telemetry.setObjectName("DockTelemetryText")
+        self.dock_telemetry.setWordWrap(True)
+        dock_layout.addWidget(self.dock_telemetry)
+
+        self.toggle_tracking_button = QPushButton("Start Tracking", self.mint_dock)
+        self.toggle_tracking_button.setObjectName("DockPrimaryButton")
+        self.toggle_tracking_button.clicked.connect(self._on_toggle_tracking)
+        dock_layout.addWidget(self.toggle_tracking_button)
+
+        self.stop_tracking_button = QPushButton("Stop", self.mint_dock)
+        self.stop_tracking_button.setObjectName("DockSecondaryButton")
+        self.stop_tracking_button.clicked.connect(self._on_stop_tracking)
+        dock_layout.addWidget(self.stop_tracking_button)
+
+        side_layout.addWidget(self.mint_dock)
+        root_layout.addWidget(self._sidebar)
+
+        # 2. Right Warm Ivory Editorial Workspace
+        workspace = QWidget(root)
+        workspace_layout = QVBoxLayout(workspace)
+        workspace_layout.setContentsMargins(0, 0, 0, 0)
+        workspace_layout.setSpacing(0)
+
+        hero_wrap = QWidget(workspace)
         hero_layout = QVBoxLayout(hero_wrap)
-        hero_layout.setContentsMargins(24, 14, 24, 6)
+        hero_layout.setContentsMargins(24, 16, 24, 6)
         hero_layout.setSpacing(6)
 
-        title_row = QHBoxLayout()
-        title_row.setContentsMargins(0, 0, 0, 0)
-        self.header_title = QLabel("Dashboard", hero_wrap)
-        self.header_title.setObjectName("PageTitle")
+        meta_row = QHBoxLayout()
+        meta_row.setContentsMargins(0, 0, 0, 0)
         self.header_subtitle = QLabel(date.today().strftime("%A, %b %d, %Y"), hero_wrap)
         self.header_subtitle.setObjectName("PageSubtitle")
-        title_row.addWidget(self.header_title)
-        title_row.addStretch(1)
-        title_row.addWidget(self.header_subtitle)
-        hero_layout.addLayout(title_row)
-        hero_layout.addWidget(CrosshairDivider(hero_wrap))
-        root_layout.addWidget(hero_wrap)
+        meta_row.addWidget(self.header_subtitle)
+        meta_row.addStretch(1)
+        self.privacy_tag = QLabel("LOCAL-FIRST • ZERO KEYLOGS", hero_wrap)
+        self.privacy_tag.setObjectName("PrivacyMonoTag")
+        meta_row.addWidget(self.privacy_tag)
+        hero_layout.addLayout(meta_row)
 
-        # 3. Scrollable Page Stack
-        self.pages = QStackedWidget(root)
+        self.header_title = QLabel("Dashboard", hero_wrap)
+        self.header_title.setObjectName("PageTitle")
+        hero_layout.addWidget(self.header_title)
+        hero_layout.addWidget(CrosshairDivider(hero_wrap))
+        workspace_layout.addWidget(hero_wrap)
+
+        # Scrollable Page Stack
+        self.pages = QStackedWidget(workspace)
         self.dashboard_page = self._build_dashboard_page()
         self.charts_page = ChartsPage(self._repository, self._tracking_service)
         self.apps_page = AppsPage(self._repository, self._tracking_service)
@@ -189,47 +261,10 @@ class MainWindow(QMainWindow):
 
         for subpage in (self.charts_page, self.apps_page, self.history_page, self.settings_page):
             if subpage.layout() is not None:
-                subpage.layout().setContentsMargins(24, 10, 24, 14)
+                subpage.layout().setContentsMargins(24, 10, 24, 16)
 
-        root_layout.addWidget(self.pages, stretch=1)
-
-        # 4. Floating Bottom Mint Command Dock
-        dock_outer = QWidget(root)
-        dock_outer_layout = QHBoxLayout(dock_outer)
-        dock_outer_layout.setContentsMargins(24, 6, 24, 12)
-
-        self.mint_dock = QFrame(dock_outer)
-        self.mint_dock.setObjectName("MintDock")
-        dock_layout = QHBoxLayout(self.mint_dock)
-        dock_layout.setContentsMargins(10, 8, 12, 8)
-        dock_layout.setSpacing(12)
-
-        brand_badge = QLabel(f"MousePulse v{self._config.version}", self.mint_dock)
-        brand_badge.setObjectName("DockBrandBadge")
-        dock_layout.addWidget(brand_badge)
-
-        self.tracking_pill = QLabel("● STOPPED", self.mint_dock)
-        self.tracking_pill.setObjectName("DockStateText")
-        dock_layout.addWidget(self.tracking_pill)
-
-        self.dock_telemetry = QLabel("0 px // 0 clicks", self.mint_dock)
-        self.dock_telemetry.setObjectName("DockTelemetryText")
-        dock_layout.addWidget(self.dock_telemetry)
-
-        dock_layout.addStretch(1)
-
-        self.toggle_tracking_button = QPushButton("Start Tracking", self.mint_dock)
-        self.toggle_tracking_button.setObjectName("DockPrimaryButton")
-        self.toggle_tracking_button.clicked.connect(self._on_toggle_tracking)
-        dock_layout.addWidget(self.toggle_tracking_button)
-
-        self.stop_tracking_button = QPushButton("Stop", self.mint_dock)
-        self.stop_tracking_button.setObjectName("DockSecondaryButton")
-        self.stop_tracking_button.clicked.connect(self._on_stop_tracking)
-        dock_layout.addWidget(self.stop_tracking_button)
-
-        dock_outer_layout.addWidget(self.mint_dock)
-        root_layout.addWidget(dock_outer)
+        workspace_layout.addWidget(self.pages, stretch=1)
+        root_layout.addWidget(workspace, stretch=1)
 
         self.setCentralWidget(root)
 
@@ -243,23 +278,23 @@ class MainWindow(QMainWindow):
         layout.setSpacing(14)
 
         self.distance_card = KpiCard(
-            "DISTANCE // PX",
+            "CURSOR DISTANCE",
             "0.0 px",
             "0 moves • Virtual desktop",
             accent="mint",
         )
         self.clicks_card = KpiCard(
-            "CLICKS // TOTAL",
+            "TOTAL CLICKS",
             "0",
             "0 L • 0 R • 0 M  |  0 scrolls",
         )
         self.active_card = KpiCard(
-            "ACTIVE // MOUSE",
+            "ACTIVE MOUSE",
             "0s",
             f"Paused • {self._settings.idle_threshold_seconds}s threshold",
         )
         self.idle_card = KpiCard(
-            "IDLE // AWAKE",
+            "AWAKE IDLE",
             "0s",
             "Excludes sleep & lock",
         )
@@ -298,11 +333,25 @@ class MainWindow(QMainWindow):
 
         self.dashboard_hourly_plot = pg.PlotWidget(pulse_card)
         style_plot_widget(self.dashboard_hourly_plot, "Pixels")
-        self.dashboard_hourly_plot.setMinimumHeight(220)
+        self.dashboard_hourly_plot.setMinimumHeight(210)
         self.dashboard_hourly_plot.getAxis("bottom").setTicks(
             [[(h, f"{h:02d}") for h in range(0, 24, 3)]]
         )
         pulse_layout.addWidget(self.dashboard_hourly_plot, stretch=1)
+
+        balance_header = QHBoxLayout()
+        balance_header.setContentsMargins(0, 4, 0, 0)
+        balance_title = QLabel("ACTIVE VS. AWAKE-IDLE RATIO", pulse_card)
+        balance_title.setObjectName("KpiTitle")
+        self.balance_summary_label = QLabel("0s active • 0s idle", pulse_card)
+        self.balance_summary_label.setObjectName("PageSubtitle")
+        balance_header.addWidget(balance_title)
+        balance_header.addStretch(1)
+        balance_header.addWidget(self.balance_summary_label)
+        pulse_layout.addLayout(balance_header)
+
+        self.activity_balance_bar = ActivityBalanceBar(pulse_card)
+        pulse_layout.addWidget(self.activity_balance_bar)
 
         # Right Bento panel: Top applications today
         apps_card = QFrame(page)
@@ -355,6 +404,7 @@ class MainWindow(QMainWindow):
     def resizeEvent(self, event: QResizeEvent) -> None:
         super().resizeEvent(event)
         w = event.size().width()
+        self._sidebar.setFixedWidth(224 if w >= 840 else 188)
         self.privacy_tag.setVisible(w >= 840)
         self.dock_telemetry.setVisible(w >= 820)
 
@@ -365,7 +415,25 @@ class MainWindow(QMainWindow):
             if item is not None:
                 title = item.data(Qt.ItemDataRole.UserRole) or item.text()
                 self.header_title.setText(str(title))
+            self._animate_page_entrance(self.pages.currentWidget())
             self._refresh_active_page()
+
+    def _animate_page_entrance(self, page_widget: QWidget | None) -> None:
+        if page_widget is None or not self.isVisible():
+            return
+        if self._page_fade_anim is not None:
+            self._page_fade_anim.stop()
+        effect = QGraphicsOpacityEffect(page_widget)
+        effect.setOpacity(0.55)
+        page_widget.setGraphicsEffect(effect)
+        anim = QPropertyAnimation(effect, b"opacity", page_widget)
+        anim.setDuration(140)
+        anim.setStartValue(0.55)
+        anim.setEndValue(1.0)
+        anim.setEasingCurve(QEasingCurve.Type.OutCubic)
+        anim.finished.connect(lambda: page_widget.setGraphicsEffect(None))
+        self._page_fade_anim = anim
+        anim.start()
 
     def _on_toggle_tracking(self) -> None:
         if self._tracking_service is None:
@@ -451,8 +519,8 @@ class MainWindow(QMainWindow):
             display_summary = "No displays detected"
 
         self.system_strip_label.setText(
-            f"DISPLAYS: {display_summary}  //  DPI: {self._dpi_mode.upper()}  //  "
-            f"STORAGE: {db_msg.upper()}  //  Mouse-active measures input, not productivity"
+            f"DISPLAYS: {display_summary}  •  DPI: {self._dpi_mode.upper()}  •  "
+            f"STORAGE: {db_msg.upper()}  •  Mouse-active measures input, not productivity"
         )
 
         status_prefix = "DB OK" if healthy else "DB ERROR"
@@ -477,12 +545,18 @@ class MainWindow(QMainWindow):
         )
 
         self.idle_time_value.setText(format_duration(stats.idle_time_seconds))
+        self.activity_balance_bar.set_ratio(stats.active_time_seconds, stats.idle_time_seconds)
         total_tracked = stats.active_time_seconds + stats.idle_time_seconds
         if total_tracked > 0:
             pct = int(round((stats.active_time_seconds / total_tracked) * 100))
             self.idle_time_sub.setText(f"Active ratio {pct}% • Excludes sleep & lock")
+            self.balance_summary_label.setText(
+                f"{format_duration(stats.active_time_seconds)} active ({pct}%) • "
+                f"{format_duration(stats.idle_time_seconds)} idle"
+            )
         else:
             self.idle_time_sub.setText("Excludes paused, sleep & lock")
+            self.balance_summary_label.setText("0s active • 0s idle")
 
     def _refresh_dashboard_chart(self, today: date) -> None:
         if self._tracking_service is not None:
@@ -495,7 +569,7 @@ class MainWindow(QMainWindow):
         ys = [h.distance_px for h in hourly]
 
         self.dashboard_hourly_plot.clear()
-        bars = pg.BarGraphItem(x=xs, height=ys, width=0.6, brush=ACCENT_MINT, pen=None)
+        bars = pg.BarGraphItem(x=xs, height=ys, width=0.58, brush=ACCENT_TERRACOTTA, pen=None)
         self.dashboard_hourly_plot.addItem(bars)
         self.dashboard_hourly_plot.setXRange(-0.7, 23.7, padding=0)
         peak_val = max(ys, default=0.0)
@@ -567,7 +641,7 @@ class MainWindow(QMainWindow):
         has_service = self._tracking_service is not None
         self.toggle_tracking_button.setEnabled(has_service)
         self.stop_tracking_button.setEnabled(has_service and state != TrackingState.STOPPED)
-        self.dock_telemetry.setText(f"{stats.total_distance_px:,.0f} px // {stats.total_clicks:,} clicks")
+        self.dock_telemetry.setText(f"{stats.total_distance_px:,.0f} px • {stats.total_clicks:,} clicks")
 
         if last_error:
             self.tracking_pill.setText("● ERROR")
