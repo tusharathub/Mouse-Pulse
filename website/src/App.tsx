@@ -4,6 +4,7 @@ import { ArrowUpRight, Menu, X } from "lucide-react";
 import AppCatalog from "./components/AppCatalog";
 import ArchiveDrawer from "./components/ArchiveDrawer";
 import CanvasTelemetry from "./components/CanvasTelemetry";
+import CustomCursor from "./components/CustomCursor";
 import { CurtainReveal, MaskLine } from "./components/Reveal";
 import {
   PORTABLE_URL,
@@ -29,6 +30,7 @@ export default function App() {
   return (
     <MotionConfig reducedMotion="user">
       <CanvasTelemetry onMetricsChange={handleMetricsChange} />
+      <CustomCursor />
       <ArchiveDrawer open={drawerOpen} onClose={() => setDrawerOpen(false)} />
 
       {/* Solid Matte-Black Rivet Header Bar */}

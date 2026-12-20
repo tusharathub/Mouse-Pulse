@@ -45,14 +45,12 @@ export default function CanvasTelemetry({ onMetricsChange }: CanvasTelemetryProp
 
     const samples: TrailSample[] = [];
     let lastPos: { x: number; y: number } | null = null;
-    let cursorPos: { x: number; y: number } | null = null;
     let totalDistance = 0;
     let rafId = 0;
 
     const onPointerMove = (e: PointerEvent) => {
       const x = e.clientX;
       const y = e.clientY;
-      cursorPos = { x, y };
 
       if (lastPos) {
         const dx = x - lastPos.x;
@@ -83,7 +81,6 @@ export default function CanvasTelemetry({ onMetricsChange }: CanvasTelemetryProp
 
     const onPointerLeave = () => {
       lastPos = null;
-      cursorPos = null;
     };
 
     const render = (now: number) => {
@@ -108,20 +105,6 @@ export default function CanvasTelemetry({ onMetricsChange }: CanvasTelemetryProp
           ctx.lineWidth = 1.15;
           ctx.stroke();
         }
-      }
-
-      // Subtle architectural crosshair reticle on pointer
-      if (cursorPos) {
-        const { x, y } = cursorPos;
-        ctx.strokeStyle = "rgba(26, 27, 25, 0.22)";
-        ctx.lineWidth = 0.75;
-
-        ctx.beginPath();
-        ctx.moveTo(x - 14, y);
-        ctx.lineTo(x + 14, y);
-        ctx.moveTo(x, y - 14);
-        ctx.lineTo(x, y + 14);
-        ctx.stroke();
       }
 
       rafId = window.requestAnimationFrame(render);

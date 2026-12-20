@@ -68,6 +68,65 @@ button {
   z-index: 5;
 }
 
+body.has-custom-cursor,
+body.has-custom-cursor a,
+body.has-custom-cursor button,
+body.has-custom-cursor [role="option"],
+body.has-custom-cursor label {
+  cursor: none !important;
+}
+
+body.has-custom-cursor input,
+body.has-custom-cursor textarea {
+  cursor: text !important;
+}
+
+.custom-cursor-layer {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 9999;
+}
+
+.cursor-reticle {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 26px;
+  height: 26px;
+  margin-left: -13px;
+  margin-top: -13px;
+  border-radius: 50%;
+  border: 1.25px solid var(--ink);
+  box-shadow: 0 0 0 1px rgba(235, 234, 226, 0.5);
+  background: transparent;
+  transition: border-color 0.16s ease, background-color 0.16s ease;
+  will-change: transform;
+}
+
+.cursor-reticle.is-interactive {
+  border-color: var(--orange);
+  background: rgba(255, 176, 120, 0.22);
+}
+
+.cursor-core {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 6px;
+  height: 6px;
+  margin-left: -3px;
+  margin-top: -3px;
+  border-radius: 50%;
+  background: var(--orange);
+  box-shadow: 0 0 0 1px rgba(235, 234, 226, 0.55);
+  will-change: transform;
+}
+
+.cursor-core.is-interactive {
+  background: var(--ink);
+}
+
 .mask-line-outer {
   display: inline-block;
   overflow: hidden;
