@@ -21,10 +21,10 @@ def create_app_icon(state: TrackingState = TrackingState.RUNNING) -> QIcon:
     painter = QPainter(pixmap)
     painter.setRenderHint(QPainter.RenderHint.Antialiasing)
 
-    # Rounded charcoal badge background
-    painter.setBrush(QColor("#25251F"))
-    painter.setPen(QPen(QColor("#A4A18A"), 1.5))
-    painter.drawRoundedRect(2, 2, 28, 28, 6, 6)
+    # Rounded matte-black badge background
+    painter.setBrush(QColor("#1A1B19"))
+    painter.setPen(QPen(QColor("#AEADA4"), 1.5))
+    painter.drawRoundedRect(2, 2, 28, 28, 5, 5)
 
     # Stylized ivory cursor arrow
     cursor_poly = QPolygon(
@@ -38,18 +38,18 @@ def create_app_icon(state: TrackingState = TrackingState.RUNNING) -> QIcon:
             QPoint(21, 16),
         ]
     )
-    painter.setBrush(QColor("#E9E4D8"))
+    painter.setBrush(QColor("#EBEAE2"))
     painter.setPen(Qt.PenStyle.NoPen)
     painter.drawPolygon(cursor_poly)
 
     # Status indicator dot
     dot_color = {
-        TrackingState.RUNNING: QColor("#B95538"),
-        TrackingState.PAUSED: QColor("#D97706"),
-        TrackingState.STOPPED: QColor("#A4A18A"),
-    }.get(state, QColor("#A4A18A"))
+        TrackingState.RUNNING: QColor("#FF501F"),
+        TrackingState.PAUSED: QColor("#FFB078"),
+        TrackingState.STOPPED: QColor("#9C9B93"),
+    }.get(state, QColor("#9C9B93"))
     painter.setBrush(dot_color)
-    painter.setPen(QPen(QColor("#25251F"), 1.5))
+    painter.setPen(QPen(QColor("#1A1B19"), 1.5))
     painter.drawEllipse(20, 20, 9, 9)
 
     painter.end()

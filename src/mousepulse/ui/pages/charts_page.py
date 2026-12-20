@@ -20,9 +20,9 @@ from mousepulse.core.models import DailyStats, HourlyStats
 from mousepulse.core.service import TrackingService
 from mousepulse.storage.repository import StatsRepository
 from mousepulse.ui.theme import (
-    ACCENT_MOSS,
-    ACCENT_TERRACOTTA,
-    BG_CHARCOAL,
+    ACCENT_ORANGE,
+    ACCENT_SLATE,
+    BG_BLACK,
     style_plot_widget,
 )
 from mousepulse.ui.widgets import ResponsiveSplitPanel
@@ -160,7 +160,7 @@ class ChartsPage(QWidget):
         self.hourly_distance_plot.clear()
         xs = [h.hour for h in hourly]
         ys = [h.distance_px for h in hourly]
-        bars = pg.BarGraphItem(x=xs, height=ys, width=0.60, brush=ACCENT_TERRACOTTA, pen=None)
+        bars = pg.BarGraphItem(x=xs, height=ys, width=0.60, brush=ACCENT_ORANGE, pen=None)
         self.hourly_distance_plot.addItem(bars)
         self.hourly_distance_plot.setXRange(-0.7, 23.7, padding=0)
         self.hourly_distance_plot.setYRange(0, max(max(ys, default=0.0) * 1.15, 10.0), padding=0)
@@ -169,7 +169,7 @@ class ChartsPage(QWidget):
         self.hourly_clicks_plot.clear()
         xs = [h.hour for h in hourly]
         ys = [h.click_count for h in hourly]
-        bars = pg.BarGraphItem(x=xs, height=ys, width=0.60, brush=ACCENT_MOSS, pen=None)
+        bars = pg.BarGraphItem(x=xs, height=ys, width=0.60, brush=ACCENT_SLATE, pen=None)
         self.hourly_clicks_plot.addItem(bars)
         self.hourly_clicks_plot.setXRange(-0.7, 23.7, padding=0)
         self.hourly_clicks_plot.setYRange(0, max(max(ys, default=0) * 1.15, 5.0), padding=0)
@@ -187,11 +187,11 @@ class ChartsPage(QWidget):
             curve = pg.PlotDataItem(
                 x=xs,
                 y=ys,
-                pen=pg.mkPen(BG_CHARCOAL, width=2.4),
+                pen=pg.mkPen(BG_BLACK, width=2.4),
                 symbol="o",
                 symbolSize=8,
-                symbolBrush=ACCENT_TERRACOTTA,
-                symbolPen=pg.mkPen(BG_CHARCOAL, width=1.2),
+                symbolBrush=ACCENT_ORANGE,
+                symbolPen=pg.mkPen(BG_BLACK, width=1.2),
             )
             self.daily_trend_plot.addItem(curve)
             self.daily_trend_plot.setXRange(-0.5, max(len(xs) - 0.5, 0.5), padding=0)

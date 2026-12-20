@@ -17,12 +17,12 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from mousepulse.ui.theme import ACCENT_TERRACOTTA, BG_CANVAS, BG_CHARCOAL
+from mousepulse.ui.theme import ACCENT_ORANGE, BG_BLACK, BG_CANVAS
 from mousepulse.ui.widgets import CrosshairDivider
 
 
 def render_splash_emblem(logical_size: int = 44) -> QPixmap:
-    """Render a HiDPI charcoal, ivory, and terracotta MousePulse cursor emblem."""
+    """Render a HiDPI matte-black, stone-ivory, and signal-orange MousePulse emblem."""
     scale = 2
     px = logical_size * scale
     pixmap = QPixmap(px, px)
@@ -33,8 +33,8 @@ def render_splash_emblem(logical_size: int = 44) -> QPixmap:
 
     s = float(px)
     margin = s * 0.04
-    radius = s * 0.16
-    painter.setBrush(QColor(BG_CHARCOAL))
+    radius = s * 0.14
+    painter.setBrush(QColor(BG_BLACK))
     painter.setPen(Qt.PenStyle.NoPen)
     painter.drawRoundedRect(
         margin,
@@ -60,8 +60,8 @@ def render_splash_emblem(logical_size: int = 44) -> QPixmap:
     painter.drawPolygon(poly)
 
     dot_d = s * 0.22
-    painter.setBrush(QColor(ACCENT_TERRACOTTA))
-    painter.setPen(QPen(QColor(BG_CHARCOAL), max(2.0, s * 0.045)))
+    painter.setBrush(QColor(ACCENT_ORANGE))
+    painter.setPen(QPen(QColor(BG_BLACK), max(2.0, s * 0.045)))
     painter.drawEllipse(int(s * 0.64), int(s * 0.64), int(dot_d), int(dot_d))
     painter.end()
 
