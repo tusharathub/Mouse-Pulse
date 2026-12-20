@@ -6,7 +6,6 @@ import ArchiveDrawer from "./components/ArchiveDrawer";
 import CanvasTelemetry from "./components/CanvasTelemetry";
 import { CurtainReveal, MaskLine } from "./components/Reveal";
 import {
-  INSTALLER_URL,
   PORTABLE_URL,
   PRIVACY_SPECS,
   RELEASES_URL,
@@ -137,12 +136,17 @@ export default function App() {
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ duration: 0.55, delay: 0.22, ease: EASE }}
                 >
-                  <a href={INSTALLER_URL} className="btn-orange">
-                    <span>Download for Windows</span>
+                  <a href={PORTABLE_URL} className="btn-orange">
+                    <span>Download for Windows (.zip)</span>
                     <ArrowUpRight size={15} />
                   </a>
-                  <a href={PORTABLE_URL} className="btn-outline">
-                    Portable ZIP
+                  <a
+                    href={RELEASES_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="btn-outline"
+                  >
+                    Release v0.1.0
                   </a>
                 </motion.div>
 
@@ -204,19 +208,16 @@ export default function App() {
               <div className="breadcrumb-mono">MOUSEPULSE / RELEASE V0.1.0</div>
               <h2 className="rivet-section-title">Get MousePulse</h2>
               <p className="privacy-lead">
-                Installs per-user under <code>%LOCALAPPDATA%\Programs\MousePulse</code> without
-                administrator prompts, or runs straight from the portable archive.
+                Extract the portable ZIP anywhere and run <code>MousePulse.exe</code> — no
+                installer or administrator rights required.
               </p>
             </div>
 
             <div className="download-box">
               <div className="hero-actions">
-                <a href={INSTALLER_URL} className="btn-orange">
-                  <span>MousePulse-Setup-0.1.0.exe</span>
+                <a href={PORTABLE_URL} className="btn-orange">
+                  <span>Download Portable ZIP (v0.1.0)</span>
                   <ArrowUpRight size={15} />
-                </a>
-                <a href={PORTABLE_URL} className="btn-outline">
-                  Portable ZIP
                 </a>
                 <a
                   href={RELEASES_URL}
@@ -228,8 +229,10 @@ export default function App() {
                 </a>
               </div>
               <p className="smartscreen-line">
-                <strong>Windows SmartScreen:</strong> Because this is an independent release,
-                Windows may warn on first run. Click <em>More info &rarr; Run anyway</em>.
+                <strong>First launch:</strong> Extract all files first, then run{" "}
+                <code>MousePulse.exe</code>. If SmartScreen warns, click{" "}
+                <em>More info &rarr; Run anyway</em>. To remove later, quit from tray and delete the
+                folder.
               </p>
               <button
                 type="button"
