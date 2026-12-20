@@ -1,23 +1,95 @@
-# MousePulse
+<div align="center">
 
-Local-first, privacy-preserving Windows 10/11 system-wide cursor activity tracker and analytics dashboard.
+<br />
 
-## Privacy Guarantees
-- **100% Local-First**: All metrics and settings stay on your Windows user profile. Zero telemetry, zero cloud sync, zero network uploads.
-- **No Keylogging / No Screenshots**: Keystrokes, typed text, clipboard contents, screenshots, and window titles/URLs are never recorded.
-- **No Raw Coordinate Histories**: Mouse positions are processed in RAM into Euclidean virtual-desktop pixel distances (`d = sqrt((x2 - x1)^2 + (y2 - y1)^2)`) and immediately discarded.
-- **Transparent Controls**: Visible system tray indicator, Pause/Resume/Stop controls, CSV export, and one-click **Clear All Stored Data**.
+# ▰ MOUSEPULSE.
 
-## Local Data & Database Location
-By default, MousePulse stores all local data under:
-`%LOCALAPPDATA%\MousePulse\`
-- `mousepulse.db` — SQLite database (WAL mode) containing `daily_stats`, `hourly_stats`, `application_usage`, `monitor_configurations`, and `schema_migrations`
-- `settings.json` — Local preferences (`auto_start_tracking`, `start_with_windows`, `idle_threshold_seconds`, `retention_days`)
-- `logs\mousepulse.log` — Rotating diagnostic logs (5 MB × 3 backups)
+### *Every pixel your cursor travels, quietly remembered on your own PC.*
 
-You can override the data directory for portable use or testing via `--data-dir <path>` or `MOUSEPULSE_DATA_DIR`.
+A calm, offline Windows app that measures how far your mouse moves, how often you click, and which apps keep your attention — without ever watching what you type or see.
 
-## Setup & Run (Development)
+[**Visit Website**](https://tusharathub.github.io/Mouse-Pulse/) &nbsp;&bull;&nbsp; [**Download for Windows (.zip)**](https://github.com/tusharathub/Mouse-Pulse/releases/latest/download/MousePulse-win64-portable.zip) &nbsp;&bull;&nbsp; [**Releases**](https://github.com/tusharathub/Mouse-Pulse/releases)
+
+<br />
+
+<img src="website/public/screenshots/dashboard.png" alt="MousePulse Windows Dashboard" width="880" />
+
+</div>
+
+---
+
+## Why It Exists
+
+Every day, your hand crosses miles of pixels across browsers, editors, documents, and design tools. **MousePulse** turns that invisible motion into a quiet daily journal — sitting softly in your Windows system tray and summarizing your day in plain numbers.
+
+No accounts. No cloud sync. No subscription. Everything lives in one small file on your own computer.
+
+---
+
+## What It Notices — *and What It Ignores*
+
+| What MousePulse Measures | What It Never Touches |
+| :--- | :--- |
+| **Screen Distance** — how many pixels your pointer travels each day | **No Keystrokes** — never records a single letter or password |
+| **Clicks & Scrolls** — left, right, middle clicks, and wheel turns | **No Screenshots** — never captures your screen |
+| **Active vs. Quiet Time** — knows when you step away or lock Windows | **No Window Titles or URLs** — only knows the app name, never what is open inside it |
+| **App Focus** — compares time an app is open vs. active mouse time | **No Uploads** — nothing leaves your computer, ever |
+
+---
+
+## Inside the App
+
+<table>
+  <tr>
+    <td width="50%">
+      <img src="website/public/screenshots/charts.png" alt="Activity Charts" />
+      <br />
+      <strong>Activity Charts</strong> — See your busiest hours and follow your movement across 7, 14, or 30 days.
+    </td>
+    <td width="50%">
+      <img src="website/public/screenshots/applications.png" alt="Applications Breakdown" />
+      <br />
+      <strong>Applications</strong> — Compare how long an app stays open against how much you actively move inside it.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%">
+      <img src="website/public/screenshots/history.png" alt="History Reports" />
+      <br />
+      <strong>History</strong> — Look back over days, weeks, or months, and save everything as spreadsheets anytime.
+    </td>
+    <td width="50%">
+      <br />
+      <strong>Built for Every Screen</strong><br /><br />
+      Works across laptops, external monitors, mixed screen sizes, web browsers, VS Code, Office, Photoshop, and File Explorer — with zero browser extensions.
+      <br /><br />
+      Pause tracking, resume, export to CSV, or wipe your history in one click from Settings or the system tray.
+    </td>
+  </tr>
+</table>
+
+---
+
+## Getting Started on Windows
+
+MousePulse runs on **Windows 10 & Windows 11 (64-bit)** without any extra setup:
+
+1. Download **`MousePulse-win64-portable.zip`** from the [latest release](https://github.com/tusharathub/Mouse-Pulse/releases/latest/download/MousePulse-win64-portable.zip).
+2. Right-click the ZIP file and choose **Extract All…** into any folder.
+3. Open the folder and double-click **`MousePulse.exe`**.
+
+> **First-time Windows note:** Because this is an independent release without a paid signing certificate yet, Windows may show *"Windows protected your PC"* the first time you open it. Click **More info → Run anyway**.
+
+**To remove MousePulse later:** Quit it from the system tray and delete the folder you extracted. Your saved numbers live under `%LOCALAPPDATA%\MousePulse` if you ever want to back them up or remove them too.
+
+---
+
+<details>
+<summary><strong>For Developers — Running from Source</strong></summary>
+
+<br />
+
+**Desktop App (Python + PySide6):**
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
@@ -26,31 +98,25 @@ pip install -e .
 python -m mousepulse
 ```
 
-Optional CLI flags:
-- `--minimized` — Start hidden in the system tray (used by Windows startup)
-- `--no-autostart` — Launch UI without automatically starting tracking
-- `--data-dir <path>` — Use a custom folder for DB, settings, and logs
-- `--debug` — Enable debug logging
+Optional launch flags: `--minimized` (start in tray), `--no-autostart`, `--data-dir <path>`, `--debug`.
 
-## Run Tests
+**Run Tests & Build Portable Bundle:**
 ```powershell
-.\.venv\Scripts\pytest.exe -v
+.\.venv\Scripts\python.exe -m pytest -v
+powershell -ExecutionPolicy Bypass -File scripts\build.ps1
 ```
 
-## Packaging & Distribution (Windows 10/11)
-Build the standalone Windows `--onedir` application and portable ZIP:
+**Website (`website/`):**
 ```powershell
-.\scripts\build.ps1
+cd website
+npm install
+npm run dev
 ```
 
-Outputs in `dist\`:
-- `dist\MousePulse\MousePulse.exe` — Standalone Windows executable (no Python installation required)
-- `dist\MousePulse-win64-portable.zip` — Shareable portable ZIP archive
+</details>
 
-### Building the Windows Installer (`.exe` Setup)
-1. Install [Inno Setup 6](https://jrsoftware.org/isinfo.php).
-2. Run `.\scripts\build.ps1` (or `ISCC.exe packaging\installer.iss` after PyInstaller).
-3. Distribute `dist\MousePulse-Setup-0.1.0.exe`.
-   - Installs per-user into `%LOCALAPPDATA%\Programs\MousePulse` (no admin UAC prompt required).
-   - Optionally registers `HKCU\Software\Microsoft\Windows\CurrentVersion\Run\MousePulse` with `--minimized`.
-   - Uninstalling cleanly removes the application files and startup registry entry while preserving `%LOCALAPPDATA%\MousePulse` unless removed manually.
+<br />
+
+<div align="center">
+<sub><strong>MOUSEPULSE.</strong> &nbsp;&bull;&nbsp; Made for Windows &nbsp;&bull;&nbsp; 100% Local-First</sub>
+</div>
