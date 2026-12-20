@@ -3,78 +3,61 @@ export const RELEASES_URL = `${REPO_URL}/releases`;
 export const INSTALLER_URL = `${REPO_URL}/releases/latest/download/MousePulse-Setup-0.1.0.exe`;
 export const PORTABLE_URL = `${REPO_URL}/releases/latest/download/MousePulse-win64-portable.zip`;
 
-export interface ShowcaseChapter {
+export interface CatalogViewRow {
   id: string;
-  num: string;
-  label: string;
-  title: string;
+  code: string;
+  name: string;
+  summary: string;
+  badge: string;
   screenshot: string;
   alt: string;
-  thesis: string;
-  facts: Array<[string, string]>;
 }
 
-export const SHOWCASE_CHAPTERS: ShowcaseChapter[] = [
+export const CATALOG_VIEWS: CatalogViewRow[] = [
   {
     id: "dashboard",
-    num: "01",
-    label: "DASHBOARD",
-    title: "Your Day at a Glance",
+    code: "MP-01-DASH",
+    name: "Dashboard",
+    summary: "Today's pixel distance, clicks, active vs. idle time & top apps",
+    badge: "Live View",
     screenshot: "screenshots/dashboard.png",
-    alt: "MousePulse desktop Dashboard showing cursor distance, clicks, active vs idle time, hourly chart, and top apps",
-    thesis:
-      "See today's cursor distance, clicks, active time, idle time, and top apps on one calm screen.",
-    facts: [
-      ["DISTANCE", "Measured in screen pixels"],
-      ["ACTIVE TIME", "Pauses when you step away"],
-      ["CONTROLS", "Start, Pause, or Stop anytime"],
-    ],
+    alt: "MousePulse Windows Dashboard showing cursor distance, clicks, active mouse time, hourly bar chart, and top apps",
   },
   {
     id: "charts",
-    num: "02",
-    label: "CHARTS",
-    title: "Hour-by-Hour Breakdown",
+    code: "MP-02-CHRT",
+    name: "Activity Charts",
+    summary: "Hour-by-hour distance, hourly clicks & 7 / 14 / 30 day trends",
+    badge: "Hourly",
     screenshot: "screenshots/charts.png",
-    alt: "MousePulse Activity Charts view displaying hourly distance, clicks, and daily trend",
-    thesis:
-      "Spot your busiest hours and compare your movement over the last 7, 14, or 30 days.",
-    facts: [
-      ["HOURLY", "24-hour distance and clicks"],
-      ["TRENDS", "7, 14, or 30 day view"],
-      ["HISTORY", "Pick any past date"],
-    ],
+    alt: "MousePulse Activity Charts view displaying hourly distance, hourly click activity, and daily trend",
   },
   {
     id: "applications",
-    num: "03",
-    label: "APPLICATIONS",
-    title: "Time by Application",
+    code: "MP-03-APPS",
+    name: "Applications",
+    summary: "Compare open foreground time against active mouse time per app",
+    badge: "Per-App",
     screenshot: "screenshots/applications.png",
-    alt: "MousePulse Applications view comparing time spent open vs active mouse time per app",
-    thesis:
-      "Compare how long each app stays open against how much you actively move and click inside it.",
-    facts: [
-      ["TRACKS", "App name only"],
-      ["IGNORES", "Window titles & browser URLs"],
-      ["WORKS IN", "Browsers, IDEs, Office & desktop"],
-    ],
+    alt: "MousePulse Applications view comparing foreground minutes vs mouse-active minutes per Windows app",
   },
   {
     id: "history",
-    num: "04",
-    label: "HISTORY",
-    title: "Daily, Weekly & Monthly",
+    code: "MP-04-HIST",
+    name: "History",
+    summary: "Daily, weekly & monthly reports with one-click CSV export",
+    badge: "Reports",
     screenshot: "screenshots/history.png",
-    alt: "MousePulse History view showing daily report bar chart and summary table",
-    thesis:
-      "Look back over months of activity and export your numbers to CSV whenever you need them.",
-    facts: [
-      ["REPORTS", "Daily, weekly, and monthly"],
-      ["EXPORT", "Save to CSV in one click"],
-      ["PRIVACY", "Wipe all data anytime"],
-    ],
+    alt: "MousePulse History view showing daily report bar chart and archival metrics table",
   },
+];
+
+export const PRIVACY_SPECS: Array<[string, string, string]> = [
+  ["SPEC-01", "Keystrokes & Passwords", "Never recorded"],
+  ["SPEC-02", "Screenshots & Clipboard", "Never captured"],
+  ["SPEC-03", "Window Titles & URLs", "Never saved"],
+  ["SPEC-04", "Storage Location", "%LOCALAPPDATA%\\MousePulse"],
+  ["SPEC-05", "Multi-Monitor & DPI", "Negative coords & mixed scaling"],
 ];
 
 export const ARCHIVE_SPECS: Array<[string, string]> = [

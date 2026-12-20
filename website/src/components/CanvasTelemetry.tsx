@@ -104,16 +104,16 @@ export default function CanvasTelemetry({ onMetricsChange }: CanvasTelemetryProp
           ctx.beginPath();
           ctx.moveTo(prev.x, prev.y);
           ctx.lineTo(curr.x, curr.y);
-          ctx.strokeStyle = `rgba(185, 85, 56, ${alpha.toFixed(3)})`;
+          ctx.strokeStyle = `rgba(255, 80, 31, ${alpha.toFixed(3)})`;
           ctx.lineWidth = 1.15;
           ctx.stroke();
         }
       }
 
-      // Subtle architectural crosshair & moss-olive reticle on pointer
+      // Subtle architectural crosshair reticle on pointer
       if (cursorPos) {
         const { x, y } = cursorPos;
-        ctx.strokeStyle = "rgba(164, 161, 138, 0.28)";
+        ctx.strokeStyle = "rgba(26, 27, 25, 0.22)";
         ctx.lineWidth = 0.75;
 
         ctx.beginPath();

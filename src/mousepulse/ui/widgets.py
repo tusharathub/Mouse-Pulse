@@ -17,8 +17,8 @@ from PySide6.QtWidgets import (
 )
 
 from mousepulse.ui.theme import (
-    ACCENT_MOSS,
-    ACCENT_TERRACOTTA,
+    ACCENT_ORANGE,
+    ACCENT_SLATE,
     BG_SURFACE_ALT,
     TEXT_PRIMARY,
     TEXT_SECONDARY,
@@ -274,5 +274,5 @@ class ActivityBalanceBar(QWidget):
             painter.fillRect(0, 0, int(w), int(h), QColor(BG_SURFACE_ALT))
             return
         active_w = int(round(w * self._active_ratio))
-        painter.fillRect(0, 0, active_w, int(h), QColor(ACCENT_TERRACOTTA))
-        painter.fillRect(active_w, 0, max(0, int(w) - active_w), int(h), QColor(ACCENT_MOSS))
+        painter.fillRect(0, 0, active_w, int(h), QColor(ACCENT_ORANGE))
+        painter.fillRect(active_w, 0, max(0, int(w) - active_w), int(h), QColor(ACCENT_SLATE))
