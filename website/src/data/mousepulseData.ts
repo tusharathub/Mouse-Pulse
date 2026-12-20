@@ -1,7 +1,8 @@
 export const REPO_URL = "https://github.com/tusharathub/Mouse-Pulse";
 export const RELEASES_URL = `${REPO_URL}/releases`;
-export const INSTALLER_URL = `${REPO_URL}/releases/latest/download/MousePulse-Setup-0.1.0.exe`;
 export const PORTABLE_URL = `${REPO_URL}/releases/latest/download/MousePulse-win64-portable.zip`;
+export const PORTFOLIO_URL = "https://newport-gilt.vercel.app/";
+export const LINKEDIN_URL = "https://www.linkedin.com/in/tushar-nailwal/";
 
 export interface CatalogViewRow {
   id: string;
@@ -65,7 +66,7 @@ export const ARCHIVE_SPECS: Array<[string, string]> = [
   ["MONITORS", "Single & multi-monitor setups (mixed DPI)"],
   ["IDLE TIMEOUT", "60 seconds by default (adjustable in Settings)"],
   ["DATA FILE", "%LOCALAPPDATA%\\MousePulse\\mousepulse.db"],
-  ["INSTALL FOLDER", "%LOCALAPPDATA%\\Programs\\MousePulse"],
+  ["DISTRIBUTION", "Portable ZIP — extract and launch MousePulse.exe"],
   ["WHAT IS SKIPPED", "Keystrokes, screenshots, clipboard & window titles"],
 ];
 
@@ -84,10 +85,10 @@ export const ARCHIVE_FAQ: Array<{ q: string; a: string }> = [
   },
   {
     q: "Why does Windows show a SmartScreen warning?",
-    a: "Because MousePulse is an independent release without a paid code-signing certificate yet. Click 'More info' and 'Run anyway' to install.",
+    a: "Because MousePulse is an independent release without a paid code-signing certificate yet. After extracting the ZIP, run MousePulse.exe and click 'More info' then 'Run anyway'.",
   },
   {
-    q: "How do I export or delete my data?",
-    a: "Open Settings inside the app to export everything as CSV files or erase all stored data in one click.",
+    q: "How do I uninstall or delete my data?",
+    a: "Because it runs as a portable app, quit MousePulse from the system tray (disable Windows startup in Settings first if enabled) and delete the extracted folder. To erase saved stats too, clear them in Settings or delete %LOCALAPPDATA%\\MousePulse.",
   },
 ];
