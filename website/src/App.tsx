@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { AnimatePresence, MotionConfig, motion } from "framer-motion";
 import { ArrowUpRight, Menu, X } from "lucide-react";
 import AppCatalog from "./components/AppCatalog";
@@ -7,7 +7,9 @@ import CanvasTelemetry from "./components/CanvasTelemetry";
 import CustomCursor from "./components/CustomCursor";
 import { CurtainReveal, MaskLine } from "./components/Reveal";
 import {
+  LINKEDIN_URL,
   PORTABLE_URL,
+  PORTFOLIO_URL,
   PRIVACY_SPECS,
   RELEASES_URL,
   REPO_URL,
@@ -18,7 +20,33 @@ const EASE: [number, number, number, number] = [0.16, 1, 0.3, 1];
 export default function App() {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [highlightConnect, setHighlightConnect] = useState(false);
   const [cursorMetrics, setCursorMetrics] = useState({ x: 0, y: 0, distancePx: 0 });
+  const highlightTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (highlightTimerRef.current !== null) {
+        window.clearTimeout(highlightTimerRef.current);
+      }
+    };
+  }, []);
+
+  const handleConnectClick = () => {
+    setMobileMenuOpen(false);
+    window.scrollTo({
+      top: document.documentElement.scrollHeight,
+      behavior: "smooth",
+    });
+    if (highlightTimerRef.current !== null) {
+      window.clearTimeout(highlightTimerRef.current);
+    }
+    setHighlightConnect(true);
+    highlightTimerRef.current = window.setTimeout(() => {
+      setHighlightConnect(false);
+      highlightTimerRef.current = null;
+    }, 1500);
+  };
 
   const handleMetricsChange = useCallback(
     (next: { x: number; y: number; distancePx: number }) => {
@@ -51,6 +79,13 @@ export default function App() {
             <a href="#interface">App</a>
             <a href="#privacy">Privacy</a>
             <a href="#download">Download</a>
+            <button
+              type="button"
+              className="header-connect-btn"
+              onClick={handleConnectClick}
+            >
+              Connect
+            </button>
             <button
               type="button"
               className="header-faq-btn"
@@ -90,6 +125,9 @@ export default function App() {
               <a href="#download" onClick={() => setMobileMenuOpen(false)}>
                 Download
               </a>
+              <button type="button" onClick={handleConnectClick}>
+                Connect
+              </button>
               <button
                 type="button"
                 onClick={() => {
@@ -258,6 +296,22 @@ export default function App() {
           <div className="footer-links">
             <a href={REPO_URL} target="_blank" rel="noopener noreferrer">
               GitHub
+            </a>
+            <a
+              href={PORTFOLIO_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={highlightConnect ? "is-highlighted" : undefined}
+            >
+              Portfolio
+            </a>
+            <a
+              href={LINKEDIN_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={highlightConnect ? "is-highlighted" : undefined}
+            >
+              LinkedIn
             </a>
             <button type="button" onClick={() => setDrawerOpen(true)}>
               Specs &amp; FAQ

@@ -1,6 +1,8 @@
 export const REPO_URL = "https://github.com/tusharathub/Mouse-Pulse";
 export const RELEASES_URL = `${REPO_URL}/releases`;
 export const PORTABLE_URL = `${REPO_URL}/releases/latest/download/MousePulse-win64-portable.zip`;
+export const PORTFOLIO_URL = "https://newport-gilt.vercel.app/";
+export const LINKEDIN_URL = "https://www.linkedin.com/in/tushar-nailwal/";
 
 export interface CatalogViewRow {
   id: string;

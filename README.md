@@ -118,5 +118,5 @@ npm run dev
 <br />
 
 <div align="center">
-<sub><strong>MOUSEPULSE.</strong> &nbsp;&bull;&nbsp; Made for Windows &nbsp;&bull;&nbsp; 100% Local-First</sub>
+<sub><strong>MOUSEPULSE.</strong> &nbsp;&bull;&nbsp; Made for Windows &nbsp;&bull;&nbsp; 100% Local-First &nbsp;&bull;&nbsp; <a href="https://newport-gilt.vercel.app/">Portfolio</a> &nbsp;&bull;&nbsp; <a href="https://www.linkedin.com/in/tushar-nailwal/">LinkedIn</a></sub>
 </div>
